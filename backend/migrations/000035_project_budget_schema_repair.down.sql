@@ -1,0 +1,2 @@
+-- Intentionally no-op.
+-- These objects may already be owned by the earlier budget transfer migration in some environments.

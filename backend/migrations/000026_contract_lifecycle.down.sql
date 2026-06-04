@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS contract_variation_impact_assessments;
+DROP TABLE IF EXISTS contract_compliance_checks;
+DROP TABLE IF EXISTS contract_guarantees;
+DROP TABLE IF EXISTS contract_obligations;
+DROP TABLE IF EXISTS contract_signature_requests;
+DROP TABLE IF EXISTS contract_document_reviews;
+DROP TABLE IF EXISTS contract_documents;
+DROP TABLE IF EXISTS contract_requests;
+DROP TABLE IF EXISTS contract_clause_library;
+DROP TABLE IF EXISTS contract_templates;

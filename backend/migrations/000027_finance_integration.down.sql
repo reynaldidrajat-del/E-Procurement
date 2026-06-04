@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS finance_integration_events;
+DROP TABLE IF EXISTS payment_remittances;
+DROP TABLE IF EXISTS payment_runs;
+DROP TABLE IF EXISTS payment_proposal_items;
+DROP TABLE IF EXISTS payment_proposals;
+DROP TABLE IF EXISTS ap_postings;
+DROP TABLE IF EXISTS invoice_adjustment_notes;
+DROP TABLE IF EXISTS invoice_tax_details;
+DROP TABLE IF EXISTS invoice_accounting_distributions;
+DROP TABLE IF EXISTS finance_tolerance_configs;
+DROP TABLE IF EXISTS finance_tax_codes;

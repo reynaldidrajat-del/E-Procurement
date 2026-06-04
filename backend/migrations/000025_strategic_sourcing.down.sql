@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS sourcing_award_recommendations;
+DROP TABLE IF EXISTS sourcing_negotiation_rounds;
+DROP TABLE IF EXISTS sourcing_bid_openings;
+DROP TABLE IF EXISTS sourcing_conflict_declarations;
+DROP TABLE IF EXISTS sourcing_evaluator_assignments;
+DROP TABLE IF EXISTS sourcing_criteria;
+DROP TABLE IF EXISTS sourcing_event_team_members;
+DROP TABLE IF EXISTS sourcing_events;
+DROP TABLE IF EXISTS sourcing_event_templates;

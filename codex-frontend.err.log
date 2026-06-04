@@ -1,0 +1,9 @@
+[2m9:26:03 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/files/upload[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m9:26:06 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/files/upload[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m9:32:53 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/files/upload[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)

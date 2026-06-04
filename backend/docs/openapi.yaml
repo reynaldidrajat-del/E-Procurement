@@ -1,0 +1,536 @@
+openapi: 3.0.3
+info:
+  title: E-Procurement API
+  version: 0.1.0
+  description: Source-to-pay API contract for the property e-procurement platform.
+servers:
+  - url: /api/v1
+paths:
+  /auth/login:
+    post: { operationId: login, tags: [Auth], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /auth/mfa/verify:
+    post: { operationId: verifyMfa, tags: [Auth], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /auth/refresh:
+    post: { operationId: refreshToken, tags: [Auth], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /auth/logout:
+    post: { operationId: logout, tags: [Auth], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /auth/me:
+    get: { operationId: getCurrentUser, tags: [Auth], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /users:
+    get: { operationId: listUsers, tags: [Users], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createUser, tags: [Users], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /users/{id}:
+    put: { operationId: updateUser, tags: [Users], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /users/{id}/status:
+    patch: { operationId: updateUserStatus, tags: [Users], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /roles:
+    get: { operationId: listRoles, tags: [Users], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createRole, tags: [Users], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /permissions:
+    get: { operationId: listPermissions, tags: [Users], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /roles/{id}/permissions:
+    put: { operationId: updateRolePermissions, tags: [Users], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /projects:
+    get: { operationId: listProjects, tags: [Projects], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createProject, tags: [Projects], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /projects/budget-overview:
+    get: { operationId: getProjectBudgetOverview, tags: [Projects], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /projects/{id}:
+    get: { operationId: getProject, tags: [Projects], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    put: { operationId: updateProject, tags: [Projects], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /projects/{id}/wbs:
+    get: { operationId: getWbsTree, tags: [Projects], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createWbs, tags: [Projects], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /projects/{id}/cost-codes:
+    get: { operationId: listCostCodes, tags: [Projects], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createCostCode, tags: [Projects], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /projects/{projectID}/budgets/upload:
+    post: { operationId: uploadBudget, tags: [Budgets], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /projects/{projectID}/budgets/lines:
+    post: { operationId: createBudgetLine, tags: [Budgets], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /projects/{projectID}/budgets/lock:
+    post: { operationId: lockBudget, tags: [Budgets], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /projects/{projectID}/budgets/summary:
+    get: { operationId: getBudgetSummary, tags: [Budgets], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /projects/{projectID}/budgets/revision:
+    post: { operationId: requestBudgetRevision, tags: [Budgets], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /projects/{projectID}/budgets/transfers:
+    get: { operationId: listBudgetTransfers, tags: [Budgets], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createBudgetTransfer, tags: [Budgets], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /projects/{projectID}/budgets/transfers/{transferID}/approve:
+    post: { operationId: approveBudgetTransfer, tags: [Budgets], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /projects/{projectID}/budgets/transfers/{transferID}/reject:
+    post: { operationId: rejectBudgetTransfer, tags: [Budgets], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors:
+    get: { operationId: listVendors, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/document-rules:
+    get: { operationId: listVendorDocumentRules, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/duplicates:
+    get: { operationId: findVendorDuplicateCandidates, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/register:
+    post: { operationId: registerVendor, tags: [Vendors], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{id}:
+    get: { operationId: getVendor, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/verify-email:
+    post: { operationId: verifyVendorEmail, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/profile:
+    put: { operationId: updateVendorProfile, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/contacts:
+    post: { operationId: addVendorContact, tags: [Vendors], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{id}/contacts/{contactId}:
+    put: { operationId: updateVendorContact, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    delete: { operationId: deleteVendorContact, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/bank-accounts:
+    post: { operationId: addVendorBankAccount, tags: [Vendors], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{id}/bank-accounts/{accountId}:
+    put: { operationId: updateVendorBankAccount, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    delete: { operationId: deleteVendorBankAccount, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/bank-accounts/{accountId}/review:
+    patch: { operationId: reviewVendorBankAccount, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/documents:
+    post: { operationId: addVendorDocument, tags: [Vendors], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{id}/documents/{documentId}:
+    delete: { operationId: deleteVendorDocument, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/documents/{documentId}/review:
+    patch: { operationId: reviewVendorDocument, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/submit:
+    post: { operationId: submitVendor, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/status:
+    patch: { operationId: updateVendorStatus, tags: [Vendors], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/catalog/materials:
+    get: { operationId: listVendorMaterials, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: addVendorMaterial, tags: [Catalog], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{id}/catalog/materials/bulk:
+    post: { operationId: bulkUploadVendorMaterials, tags: [Catalog], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{id}/catalog/materials/{itemId}:
+    delete: { operationId: deleteVendorMaterial, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/catalog/services:
+    get: { operationId: listVendorServices, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: addVendorService, tags: [Catalog], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{id}/catalog/services/{itemId}:
+    delete: { operationId: deleteVendorService, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /catalog:
+    get: { operationId: listCatalogItems, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /catalog/search:
+    get: { operationId: searchCatalog, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /catalog/{itemId}:
+    get: { operationId: getCatalogItem, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /catalog/{itemId}/approve:
+    patch: { operationId: approveCatalogItem, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /catalog/{itemId}/reject:
+    patch: { operationId: rejectCatalogItem, tags: [Catalog], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /procurement-plans:
+    get: { operationId: listProcurementPlans, tags: [Plans], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createProcurementPlan, tags: [Plans], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /procurement-plans/{id}:
+    get: { operationId: getProcurementPlan, tags: [Plans], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /procurement-plans/{id}/packages:
+    get: { operationId: listProcurementPackages, tags: [Plans], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: addProcurementPackage, tags: [Plans], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /procurement-plans/{id}/packages/{packageId}:
+    put: { operationId: updateProcurementPackage, tags: [Plans], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /procurement-plans/{id}/approve:
+    post: { operationId: approveProcurementPlan, tags: [Plans], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /procurement-plans/{id}/roadmap:
+    get: { operationId: getProcurementRoadmap, tags: [Plans], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /procurement-plans/{id}/budget-check:
+    get: { operationId: checkProcurementPlanBudget, tags: [Plans], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /intake-requests/types:
+    get: { operationId: getIntakeRequestTypes, tags: [Intake], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /intake-requests/dashboard:
+    get: { operationId: getIntakeDashboard, tags: [Intake], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /intake-requests/policy-check:
+    post: { operationId: checkIntakePolicy, tags: [Intake], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /intake-requests/recommendations:
+    get: { operationId: getIntakeRecommendations, tags: [Intake], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /intake-requests:
+    get: { operationId: listIntakeRequests, tags: [Intake], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createIntakeRequest, tags: [Intake], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /intake-requests/{id}/convert-to-pr:
+    post: { operationId: convertIntakeToPurchaseRequest, tags: [Intake], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /purchase-requests:
+    get: { operationId: listPurchaseRequests, tags: [PurchaseRequests], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createPurchaseRequest, tags: [PurchaseRequests], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /purchase-requests/queue:
+    get: { operationId: getPurchaseRequestQueue, tags: [PurchaseRequests], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-requests/{id}:
+    get: { operationId: getPurchaseRequest, tags: [PurchaseRequests], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-requests/{id}/items:
+    get: { operationId: listPurchaseRequestItems, tags: [PurchaseRequests], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: addPurchaseRequestItems, tags: [PurchaseRequests], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /purchase-requests/{id}/submit:
+    post: { operationId: submitPurchaseRequest, tags: [PurchaseRequests], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-requests/{id}/approve:
+    post: { operationId: approvePurchaseRequest, tags: [PurchaseRequests], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-requests/{id}/reject:
+    post: { operationId: rejectPurchaseRequest, tags: [PurchaseRequests], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs:
+    get: { operationId: listRfqs, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createRfq, tags: [RFQ], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{id}:
+    get: { operationId: getRfq, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{id}/vendors:
+    get: { operationId: listRfqVendors, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: inviteRfqVendor, tags: [RFQ], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{id}/publish:
+    post: { operationId: publishRfq, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{id}/items:
+    get: { operationId: getRfqItems, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{id}/clarifications:
+    get: { operationId: listRfqClarifications, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: submitRfqClarification, tags: [RFQ], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{id}/clarifications/answer:
+    post: { operationId: answerRfqClarification, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{id}/addendums:
+    get: { operationId: listRfqAddendums, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: issueRfqAddendum, tags: [RFQ], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{id}/route-override:
+    post: { operationId: requestRfqRouteOverride, tags: [RFQ], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{id}/route-override/approve:
+    post: { operationId: approveRfqRouteOverride, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{id}/fewer-vendors-override:
+    post: { operationId: requestFewerVendorsOverride, tags: [RFQ], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{id}/fewer-vendors-override/approve:
+    post: { operationId: approveFewerVendorsOverride, tags: [RFQ], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /sourcing/templates:
+    get: { operationId: listSourcingTemplates, tags: [Sourcing], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /sourcing/dashboard:
+    get: { operationId: getSourcingDashboard, tags: [Sourcing], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /sourcing/events:
+    get: { operationId: listSourcingEvents, tags: [Sourcing], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createSourcingEvent, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /sourcing/events/{eventId}/stage:
+    patch: { operationId: updateSourcingStage, tags: [Sourcing], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /sourcing/events/{eventId}/team:
+    get: { operationId: listSourcingTeamMembers, tags: [Sourcing], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: addSourcingTeamMember, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /sourcing/events/{eventId}/criteria:
+    get: { operationId: listSourcingCriteria, tags: [Sourcing], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: addSourcingCriteria, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /sourcing/events/{eventId}/evaluators:
+    post: { operationId: assignSourcingEvaluator, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /sourcing/events/{eventId}/conflicts:
+    post: { operationId: declareSourcingConflict, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /sourcing/events/{eventId}/bid-opening:
+    post: { operationId: openSourcingBids, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /sourcing/events/{eventId}/negotiation-rounds:
+    post: { operationId: createSourcingNegotiationRound, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /sourcing/events/{eventId}/award-scenarios:
+    post: { operationId: computeSourcingAwardScenario, tags: [Sourcing], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{rfqId}/bids:
+    get: { operationId: listBids, tags: [Bids], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: submitBid, tags: [Bids], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{rfqId}/bids/{bidId}:
+    put: { operationId: updateBid, tags: [Bids], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{rfqId}/bids/{bidId}/withdraw:
+    post: { operationId: withdrawBid, tags: [Bids], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{rfqId}/bids/{bidId}/clarification:
+    post: { operationId: postBidClarification, tags: [Bids], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{rfqId}/evaluations/technical:
+    post: { operationId: submitTechnicalEvaluation, tags: [Evaluation], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{rfqId}/evaluations/commercial:
+    post: { operationId: submitCommercialEvaluation, tags: [Evaluation], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /rfqs/{rfqId}/evaluations/ranking:
+    get: { operationId: getEvaluationRanking, tags: [Evaluation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /rfqs/{rfqId}/evaluations/comparative:
+    get: { operationId: getComparativeStatement, tags: [Evaluation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /approval-matrix:
+    get: { operationId: getApprovalMatrix, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    put: { operationId: configureApprovalMatrix, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /approvals/submit:
+    post: { operationId: submitForApproval, tags: [Approvals], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /approvals/pending:
+    get: { operationId: getPendingApprovals, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /approvals/delegates:
+    get: { operationId: listApprovalDelegates, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createApprovalDelegate, tags: [Approvals], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /approvals/delegates/{delegateId}:
+    delete: { operationId: removeApprovalDelegate, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /approvals/{id}/approve:
+    post: { operationId: approveApproval, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /approvals/{id}/reject:
+    post: { operationId: rejectApproval, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /approvals/{id}/revise:
+    post: { operationId: reviseApproval, tags: [Approvals], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-orders:
+    get: { operationId: listPurchaseOrders, tags: [Orders], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createPurchaseOrder, tags: [Orders], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /purchase-orders/{id}:
+    get: { operationId: getPurchaseOrder, tags: [Orders], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-orders/{id}/issue:
+    patch: { operationId: issuePurchaseOrder, tags: [Orders], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-orders/{id}/acknowledge:
+    post: { operationId: acknowledgePurchaseOrder, tags: [Orders], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-orders/{id}/cancel:
+    patch: { operationId: cancelPurchaseOrder, tags: [Orders], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /purchase-orders/{id}/line-acknowledgements:
+    get: { operationId: listPOLineAcknowledgements, tags: [SupplierCollaboration], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: acknowledgePOLines, tags: [SupplierCollaboration], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /purchase-orders/{id}/service-notices:
+    get: { operationId: listSupplierServiceNotices, tags: [SupplierCollaboration], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createSupplierServiceNotice, tags: [SupplierCollaboration], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /supplier-collaboration/timeline:
+    get: { operationId: listSupplierCollaborationTimeline, tags: [SupplierCollaboration], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /supplier-collaboration/messages:
+    get: { operationId: listSupplierMessages, tags: [SupplierCollaboration], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createSupplierMessage, tags: [SupplierCollaboration], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /contracts:
+    get: { operationId: listContracts, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createContract, tags: [Contracts], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /contracts/milestones/due-soon:
+    get: { operationId: listMilestonesDueSoon, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /contracts/{id}:
+    get: { operationId: getContract, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /contracts/{id}/variations:
+    get: { operationId: listVariationOrders, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createVariationOrder, tags: [Contracts], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /contracts/{id}/milestones:
+    get: { operationId: listContractMilestones, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /contracts/{id}/audit-trail:
+    get: { operationId: getContractAuditTrail, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /variations/{voId}/approve:
+    post: { operationId: approveVariationOrder, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /variations/{voId}/reject:
+    post: { operationId: rejectVariationOrder, tags: [Contracts], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /clm/templates:
+    get: { operationId: listContractTemplates, tags: [CLM], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /clm/clauses:
+    get: { operationId: listContractClauses, tags: [CLM], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /clm/dashboard:
+    get: { operationId: getClmDashboard, tags: [CLM], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /clm/requests:
+    get: { operationId: listContractLifecycleRequests, tags: [CLM], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createContractLifecycleRequest, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /clm/guarantees/expiring:
+    get: { operationId: listExpiringContractGuarantees, tags: [CLM], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /clm/contracts/{contractId}/documents:
+    get: { operationId: listContractLifecycleDocuments, tags: [CLM], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: generateContractLifecycleDocument, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /clm/documents/{documentId}/reviews:
+    post: { operationId: submitContractDocumentReview, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /clm/documents/{documentId}/signature-requests:
+    post: { operationId: requestContractDocumentSignature, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /clm/contracts/{contractId}/obligations:
+    get: { operationId: listContractObligations, tags: [CLM], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createContractObligation, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /clm/contracts/{contractId}/guarantees:
+    post: { operationId: createContractGuarantee, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /clm/contracts/{contractId}/compliance-check:
+    post: { operationId: checkContractCompliance, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /clm/variations/{variationId}/impact:
+    post: { operationId: analyzeVariationImpact, tags: [CLM], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /grn:
+    get: { operationId: listGrns, tags: [Delivery], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createGrn, tags: [Delivery], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /grn/{id}:
+    get: { operationId: getGrn, tags: [Delivery], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /progress-claims:
+    get: { operationId: listProgressClaims, tags: [Delivery], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createProgressClaim, tags: [Delivery], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /progress-claims/{id}:
+    get: { operationId: getProgressClaim, tags: [Delivery], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /progress-claims/{id}/verify:
+    post: { operationId: verifyProgressClaim, tags: [Delivery], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /progress-claims/{id}/approve:
+    post: { operationId: approveProgressClaim, tags: [Delivery], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /invoices:
+    get: { operationId: listInvoices, tags: [Invoices], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createInvoice, tags: [Invoices], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /invoices/{id}:
+    get: { operationId: getInvoice, tags: [Invoices], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /invoices/{id}/match:
+    post: { operationId: triggerInvoiceMatch, tags: [Invoices], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /invoices/{id}/verify:
+    post: { operationId: verifyInvoice, tags: [Invoices], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /invoices/{id}/payment-status:
+    patch: { operationId: updateInvoicePaymentStatus, tags: [Invoices], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /finance/dashboard:
+    get: { operationId: getFinanceDashboard, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /finance/tax-codes:
+    get: { operationId: listFinanceTaxCodes, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /finance/tolerances:
+    get: { operationId: listFinanceTolerances, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertFinanceTolerance, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /finance/invoice-exceptions:
+    get: { operationId: listFinanceInvoiceExceptions, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /finance/integration-events:
+    get: { operationId: listFinanceIntegrationEvents, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /finance/payment-proposals:
+    get: { operationId: listPaymentProposals, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createPaymentProposal, tags: [Finance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /finance/payment-runs:
+    get: { operationId: listPaymentRuns, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createPaymentRun, tags: [Finance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /finance/payment-runs/{runId}/remittances:
+    post: { operationId: createPaymentRemittance, tags: [Finance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /finance/invoices/{invoiceId}/accounting-distributions:
+    get: { operationId: listInvoiceAccountingDistributions, tags: [Finance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: addInvoiceAccountingDistribution, tags: [Finance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /finance/invoices/{invoiceId}/tax-details:
+    post: { operationId: addInvoiceTaxDetail, tags: [Finance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /finance/invoices/{invoiceId}/adjustment-notes:
+    post: { operationId: createInvoiceAdjustmentNote, tags: [Finance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /finance/invoices/{invoiceId}/ap-postings:
+    post: { operationId: postInvoiceToAP, tags: [Finance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /performance-reviews:
+    post: { operationId: submitPerformanceReview, tags: [Performance], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /vendors/{vendorId}/performance:
+    get: { operationId: getVendorPerformance, tags: [Performance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{vendorId}/performance/history:
+    get: { operationId: getVendorPerformanceHistory, tags: [Performance], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /fraud/flags:
+    get: { operationId: listFraudFlags, tags: [Fraud], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /vendors/{id}/risk-score:
+    get: { operationId: getVendorRiskScore, tags: [Fraud], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /fraud/exceptions:
+    get: { operationId: listFraudExceptions, tags: [Fraud], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /fraud/exceptions/{id}:
+    get: { operationId: getFraudException, tags: [Fraud], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /fraud/exceptions/generate:
+    post: { operationId: generateFraudExceptions, tags: [Fraud], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /notifications:
+    get: { operationId: listNotifications, tags: [Notifications], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /notifications/preferences:
+    get: { operationId: getNotificationPreferences, tags: [Notifications], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    put: { operationId: updateNotificationPreferences, tags: [Notifications], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /notifications/{id}/read:
+    patch: { operationId: markNotificationRead, tags: [Notifications], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /reports/operational:
+    get: { operationId: getOperationalDashboard, tags: [Reports], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /reports/project-control/{projectId}:
+    get: { operationId: getProjectControlDashboard, tags: [Reports], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /reports/executive:
+    get: { operationId: getExecutiveDashboard, tags: [Reports], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /reports/export:
+    post: { operationId: exportReport, tags: [Reports], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /analytics/refresh:
+    post: { operationId: refreshAnalytics, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /analytics/dashboard:
+    get: { operationId: getAnalyticsDashboard, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /analytics/spend-cube:
+    get: { operationId: listSpendCube, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /analytics/classifications:
+    get: { operationId: listSpendClassifications, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertSpendClassification, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /analytics/savings-pipeline:
+    get: { operationId: listSavingsPipeline, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createSavingsPipelineItem, tags: [Analytics], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /analytics/saved-views:
+    get: { operationId: listSavedReportViews, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createSavedReportView, tags: [Analytics], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /analytics/scheduled-reports:
+    post: { operationId: scheduleSavedReport, tags: [Analytics], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /analytics/export-jobs:
+    get: { operationId: listAnalyticsExportJobs, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createAnalyticsExportJob, tags: [Analytics], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /analytics/fraud-board:
+    get: { operationId: listAnalyticsFraudBoard, tags: [Analytics], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /platform/dashboard:
+    get: { operationId: getPlatformHardeningDashboard, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /platform/organizations:
+    get: { operationId: listEnterpriseOrganizations, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createEnterpriseOrganization, tags: [Platform], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /platform/settings:
+    get: { operationId: listPlatformSettings, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertPlatformSetting, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /platform/identity-providers:
+    get: { operationId: listIdentityProviders, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertIdentityProvider, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /platform/siem-events:
+    get: { operationId: listSiemEvents, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createSiemEvent, tags: [Platform], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /platform/runbooks:
+    get: { operationId: listBackupRunbooks, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertBackupRunbook, tags: [Platform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /automation/dashboard:
+    get: { operationId: getAutomationDashboard, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /automation/rule-sets:
+    get: { operationId: listWorkflowRuleSets, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertWorkflowRuleSet, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /automation/rules:
+    get: { operationId: listWorkflowRules, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertWorkflowRule, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /automation/domain-events:
+    get: { operationId: listDomainEvents, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createDomainEvent, tags: [Automation], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /automation/subscriptions:
+    get: { operationId: listDomainEventSubscriptions, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertDomainEventSubscription, tags: [Automation], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /data-platform/dashboard:
+    get: { operationId: getDataPlatformDashboard, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /data-platform/cache:
+    get: { operationId: listReportCacheEntries, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertReportCacheEntry, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /data-platform/subscriptions:
+    get: { operationId: listReportSubscriptions, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertReportSubscription, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /data-platform/quality-findings:
+    get: { operationId: listDataQualityFindings, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createDataQualityFinding, tags: [DataPlatform], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /data-platform/performance-samples:
+    get: { operationId: listQueryPerformanceSamples, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createQueryPerformanceSample, tags: [DataPlatform], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /data-platform/benchmarks:
+    get: { operationId: listBenchmarkMetrics, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertBenchmarkMetric, tags: [DataPlatform], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /integrations/dashboard:
+    get: { operationId: getIntegrationDashboard, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /integrations/connectors:
+    get: { operationId: listIntegrationConnectors, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertIntegrationConnector, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /integrations/jobs:
+    get: { operationId: listIntegrationJobs, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createIntegrationJob, tags: [Integrations], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /integrations/webhooks:
+    get: { operationId: listIntegrationWebhooks, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: upsertIntegrationWebhook, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /integrations/sync-runs:
+    get: { operationId: listMasterDataSyncRuns, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createMasterDataSyncRun, tags: [Integrations], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /integrations/supplier-messages:
+    get: { operationId: listSupplierNetworkMessages, tags: [Integrations], responses: { "200": { $ref: "#/components/responses/OK" } } }
+    post: { operationId: createSupplierNetworkMessage, tags: [Integrations], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /audit-logs:
+    get: { operationId: searchAuditLogs, tags: [Audit], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /audit-logs/export:
+    post: { operationId: exportAuditLogs, tags: [Audit], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /files/upload:
+    post: { operationId: uploadFile, tags: [Files], responses: { "201": { $ref: "#/components/responses/Created" } } }
+  /files/{id}/download:
+    get: { operationId: downloadFile, tags: [Files], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /files/{id}/versions:
+    get: { operationId: listFileVersions, tags: [Files], responses: { "200": { $ref: "#/components/responses/OK" } } }
+  /files/{id}/versions/{version}:
+    get: { operationId: getFileVersion, tags: [Files], responses: { "200": { $ref: "#/components/responses/OK" } } }
+components:
+  schemas:
+    ApiResponse:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
+        data: {}
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+        meta:
+          type: object
+          properties:
+            page: { type: integer }
+            per_page: { type: integer }
+            total: { type: integer }
+            total_pages: { type: integer }
+  responses:
+    OK:
+      description: Successful response
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiResponse" }
+    Created:
+      description: Created response
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiResponse" }

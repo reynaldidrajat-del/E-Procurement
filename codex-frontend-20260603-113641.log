@@ -1,0 +1,19 @@
+
+> e-procurement-frontend@0.1.0 dev
+> vite --host 127.0.0.1 --port 3001
+
+
+  [32m[1mVITE[22m v6.0.5[39m  [2mready in [0m[1m614[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m3001[22m/[39m
+[2m11:48:30 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/auth/components/login-form.tsx[22m
+[2m11:48:30 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/auth/components/login-form.tsx[22m
+[2m11:48:40 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/auth/pages/login-page.tsx, /src/styles/globals.css[22m
+[2m12:04:27 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/features/orders/hooks/use-purchase-orders.ts[22m
+[2m12:04:39 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/features/invoices/hooks/use-invoices.ts[22m
+[2m12:08:27 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/pages/vendor-portal-page.tsx, /src/styles/globals.css[22m
+[2m12:08:50 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/app/vendor-portal/index.tsx, /src/styles/globals.css[22m
+[2m12:09:08 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/auth/components/login-form.tsx, /src/features/auth/pages/login-page.tsx[22m
+[2m12:09:16 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/auth/pages/unauthorized-page.tsx, /src/styles/globals.css[22m
+[2m12:15:51 PM[22m [36m[1m[vite][22m[39m [32mvite.config.ts changed, restarting server...[39m
+[2m12:15:51 PM[22m [36m[1m[vite][22m[39m server restarted.

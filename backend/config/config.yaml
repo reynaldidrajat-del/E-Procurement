@@ -1,0 +1,49 @@
+app:
+  name: "E-Procurement"
+  environment: "development"
+  log_level: "debug"
+  version: "0.1.0"
+
+server:
+  host: "0.0.0.0"
+  port: 8081
+  read_timeout: "15s"
+  write_timeout: "15s"
+  idle_timeout: "60s"
+
+database:
+  host: "127.0.0.1"
+  port: 5433
+  user: "postgres"
+  password: "admin"
+  dbname: "eprocurement"
+  sslmode: "disable"
+  max_open_conns: 25
+  max_idle_conns: 10
+  max_lifetime: "5m"
+
+redis:
+  host: "127.0.0.1"
+  port: 6379
+  password: ""
+  db: 0
+
+s3:
+  endpoint: "http://127.0.0.1:9000"
+  region: "us-east-1"
+  bucket: "eprocurement"
+  access_key_id: "minioadmin"
+  secret_access_key: "minioadmin"
+  use_ssl: false
+  force_path_style: true
+  signed_url_expiry: "15m"
+
+jwt:
+  access_secret: "change-me-access-secret-in-production"
+  refresh_secret: "change-me-refresh-secret-in-production"
+  access_expiration: "15m"
+  refresh_expiration: "168h"
+  issuer: "eprocurement"
+
+encryption:
+  bid_seal_key: "change-me-32-byte-key-for-prod!!"

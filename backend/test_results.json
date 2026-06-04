@@ -1,0 +1,152 @@
+﻿[
+    {
+        "Module":  "Auth",
+        "Test":  "Auth: Login superadmin",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Projects",
+        "Test":  "Projects: Create project",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 403 - CSRF token missing"
+    },
+    {
+        "Module":  "Projects",
+        "Test":  "Projects: List projects",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: List users",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: Create procurement staff",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 403 - CSRF token missing"
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: List roles",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: Create procurement_staff role",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 403 - CSRF token missing"
+    },
+    {
+        "Module":  "Vendors",
+        "Test":  "Vendors: Register vendor (PT Baja Konstruksi)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 422 - Validation failed"
+    },
+    {
+        "Module":  "Vendors",
+        "Test":  "Vendors: Register vendor (PT Semen Nusantara)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 422 - Validation failed"
+    },
+    {
+        "Module":  "Vendors",
+        "Test":  "Vendors: List vendors",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 404 - Invalid JSON primitive: age not found\n."
+    },
+    {
+        "Module":  "Approvals",
+        "Test":  "Approvals: List pending approvals",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Approvals",
+        "Test":  "Approvals: List approval history",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 404 - Invalid JSON primitive: age not found\n."
+    },
+    {
+        "Module":  "Purchase Orders",
+        "Test":  "Purchase Orders: List POs",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Contracts",
+        "Test":  "Contracts: List contracts",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Delivery",
+        "Test":  "Delivery: List GRNs",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 405 - "
+    },
+    {
+        "Module":  "Delivery",
+        "Test":  "Delivery: List progress claims",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 405 - "
+    },
+    {
+        "Module":  "Invoices",
+        "Test":  "Invoices: List invoices",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 405 - "
+    },
+    {
+        "Module":  "Notifications",
+        "Test":  "Notifications: List notifications",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Notifications",
+        "Test":  "Notifications: Get preferences",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Audit",
+        "Test":  "Audit: List audit logs",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 404 - Invalid JSON primitive: age not found\n."
+    },
+    {
+        "Module":  "Reports",
+        "Test":  "Reports: Operational dashboard",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Reports",
+        "Test":  "Reports: Executive dashboard",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Fraud",
+        "Test":  "Fraud: List fraud flags",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Fraud",
+        "Test":  "Fraud: List exception reports",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Catalog",
+        "Test":  "Catalog: List catalog items",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 404 - Invalid JSON primitive: age not found\n."
+    }
+]

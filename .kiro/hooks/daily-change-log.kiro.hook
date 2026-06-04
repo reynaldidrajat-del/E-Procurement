@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "name": "Daily Change Log",
+  "description": "Mencatat setiap perubahan file yang dilakukan oleh agent ke dalam file log harian di folder log_harian/. Setiap hari akan dibuat file baru (format: YYYY-MM-DD.md) yang berisi catatan perubahan, status berhasil/gagal, dan detail error jika ada.",
+  "version": "1",
+  "when": {
+    "type": "postToolUse",
+    "toolTypes": [
+      "write"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A write operation just completed. Log this change to the daily log file in `log_harian/` folder. \n\nInstructions:\n1. Determine today's date in YYYY-MM-DD format.\n2. Check if `log_harian/` folder exists. If not, create it.\n3. Check if `log_harian/{today's date}.md` exists. If not, create it with a header: `# Log Perubahan - {today's date}`.\n4. Append an entry to the daily log file with the following format:\n\n```\n## [{timestamp}] {file path}\n\n- **Aksi:** {create/edit/delete}\n- **Status:** {Berhasil/Gagal}\n- **Detail:** {brief description of what was changed}\n- **Error (jika ada):** {error message and location, or \"Tidak ada\"}\n\n---\n```\n\n5. If the tool execution resulted in an error, record the error message and the file/location where it occurred.\n6. Always use the actual current timestamp for each entry."
+  }
+}

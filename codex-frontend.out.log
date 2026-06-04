@@ -1,0 +1,42 @@
+
+> e-procurement-frontend@0.1.0 dev
+> vite
+
+
+  [32m[1mVITE[22m v6.0.5[39m  [2mready in [0m[1m10792[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m3000[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2m8:58:08 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/vendors/components/registration-form.tsx, /src/features/vendors/components/vendor-profile-form.tsx, /src/features/vendors/components/contacts-management.tsx, /src/features/vendors/components/document-upload.tsx, /src/features/vendors/components/bank-accounts-management.tsx, /src/features/vendors/components/catalog-management.tsx[22m
+[2m8:58:33 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/document-upload.tsx, /src/styles/globals.css[22m
+[2m8:58:40 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/vendors/components/registration-wizard.tsx, /src/features/vendors/components/vendor-profile-form.tsx, /src/features/vendors/components/contacts-management.tsx, /src/features/vendors/components/document-upload.tsx, /src/features/vendors/components/bank-accounts-management.tsx[22m
+[2m8:58:49 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/document-upload.tsx, /src/styles/globals.css[22m
+[2m9:00:27 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/auth/components/login-form.tsx[22m
+[2m9:00:52 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/auth/components/login-form.tsx[22m
+[2m9:16:18 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/vendors/components/registration-wizard.tsx, /src/features/vendors/components/vendor-profile-form.tsx, /src/features/vendors/components/contacts-management.tsx, /src/features/vendors/components/document-upload.tsx, /src/features/vendors/components/bank-accounts-management.tsx[22m
+[2m9:16:25 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/registration-wizard.tsx, /src/styles/globals.css[22m
+[2m9:16:34 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/document-upload.tsx, /src/styles/globals.css[22m
+[2m9:23:41 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/vendors/components/registration-wizard.tsx, /src/features/vendors/components/vendor-profile-form.tsx, /src/features/vendors/components/contacts-management.tsx, /src/features/vendors/components/document-upload.tsx, /src/features/vendors/components/bank-accounts-management.tsx[22m
+[2m9:30:05 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/vendors/components/registration-wizard.tsx, /src/features/vendors/components/vendor-profile-form.tsx, /src/features/vendors/components/contacts-management.tsx, /src/features/vendors/components/document-upload.tsx, /src/features/vendors/components/bank-accounts-management.tsx[22m
+[2m9:36:16 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/pages/vendor-portal-page.tsx, /src/styles/globals.css[22m
+[2m9:38:21 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/registration-wizard.tsx, /src/styles/globals.css[22m
+[2m9:44:41 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/pages/vendor-detail-page.tsx, /src/styles/globals.css[22m
+[2m9:44:51 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/pages/vendor-detail-page.tsx[22m
+[2m9:51:39 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/vendor-status-management.tsx, /src/styles/globals.css[22m
+[2m9:52:24 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/catalog-approval.tsx, /src/styles/globals.css[22m
+[2m9:52:44 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/catalog-approval.tsx, /src/styles/globals.css[22m
+[2m9:53:48 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/catalog-approval.tsx[22m
+[2m9:54:04 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/vendor-detail-panel.tsx, /src/styles/globals.css[22m
+[2m9:54:21 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/app/routes.tsx, /src/styles/globals.css[22m
+[2m9:54:21 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [33mhmr invalidate [39m[2m/src/app/routes.tsx[22m Could not Fast Refresh (new export)
+[2m9:54:21 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.tsx, /src/styles/globals.css[22m
+[2m9:54:28 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.tsx, /src/styles/globals.css[22m
+[2m9:54:36 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/shared/sidebar-navigation.tsx, /src/styles/globals.css[22m
+[2m9:54:44 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/shared/breadcrumbs.tsx, /src/styles/globals.css[22m
+[2m9:55:02 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/features/vendors/index.ts[22m
+[2m9:55:15 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/vendor-status-management.tsx, /src/styles/globals.css[22m
+[2m9:55:23 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/app/routes.tsx[22m
+[2m9:55:23 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [33mhmr invalidate [39m[2m/src/app/routes.tsx[22m Could not Fast Refresh ("ApprovalsPage" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+[2m9:55:23 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.tsx, /src/styles/globals.css[22m
+[2m9:58:32 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/catalog-approval.tsx, /src/styles/globals.css[22m
+[2m9:58:41 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/catalog-approval.tsx, /src/styles/globals.css[22m

@@ -1,0 +1,146 @@
+﻿[
+    {
+        "Module":  "Auth",
+        "Test":  "Auth: Login superadmin",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Auth",
+        "Test":  "Auth: Login with wrong password (expect 401)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 401 - "
+    },
+    {
+        "Module":  "Auth",
+        "Test":  "Auth: Refresh token",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Projects",
+        "Test":  "Projects: Create project (Apartemen Jakarta)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 422 - "
+    },
+    {
+        "Module":  "Projects",
+        "Test":  "Projects: Create project (Perumahan Tangerang)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 422 - "
+    },
+    {
+        "Module":  "Projects",
+        "Test":  "Projects: List projects",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: List users",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: Create user (Ahmad Procurement)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 409 - "
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: Create user (Budi PM)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 409 - "
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: List roles",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: Create role (procurement_staff)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 409 - "
+    },
+    {
+        "Module":  "Users",
+        "Test":  "Users: Create role (project_manager)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 409 - "
+    },
+    {
+        "Module":  "Vendors",
+        "Test":  "Vendors: Register (PT Baja Konstruksi)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 409 - "
+    },
+    {
+        "Module":  "Vendors",
+        "Test":  "Vendors: Register (PT Semen Nusantara)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 409 - "
+    },
+    {
+        "Module":  "Vendors",
+        "Test":  "Vendors: Register (CV Mitra Elektrik)",
+        "Status":  "ERROR",
+        "Detail":  "HTTP 409 - "
+    },
+    {
+        "Module":  "Purchase Orders",
+        "Test":  "Purchase Orders: List POs",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Contracts",
+        "Test":  "Contracts: List contracts",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Approvals",
+        "Test":  "Approvals: List pending",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Notifications",
+        "Test":  "Notifications: List notifications",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Notifications",
+        "Test":  "Notifications: Get preferences",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Reports",
+        "Test":  "Reports: Operational dashboard",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Reports",
+        "Test":  "Reports: Executive dashboard",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Fraud",
+        "Test":  "Fraud: List fraud flags",
+        "Status":  "OK",
+        "Detail":  ""
+    },
+    {
+        "Module":  "Fraud",
+        "Test":  "Fraud: List exceptions",
+        "Status":  "OK",
+        "Detail":  ""
+    }
+]

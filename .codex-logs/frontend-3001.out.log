@@ -1,0 +1,17 @@
+
+> e-procurement-frontend@0.1.0 dev
+> vite --host 127.0.0.1 --port 3001
+
+
+  [32m[1mVITE[22m v6.0.5[39m  [2mready in [0m[1m395[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m3001[22m/[39m
+[2m12:25:39 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/shared/dashboard-layout.tsx, /src/styles/globals.css[22m
+[2m12:25:46 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/shared/sidebar-navigation.tsx, /src/styles/globals.css[22m
+[2m12:25:58 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/app/vendor-portal/index.tsx, /src/styles/globals.css[22m
+[2m12:26:30 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/pages/vendor-portal-page.tsx, /src/styles/globals.css[22m
+[2m12:27:10 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/vendor-self-service-dashboard.tsx, /src/styles/globals.css[22m
+[2m12:27:28 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/vendor-transaction-workspaces.tsx, /src/styles/globals.css[22m
+[2m12:27:35 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/vendor-transaction-workspaces.tsx, /src/styles/globals.css[22m
+[2m12:27:47 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/vendors/components/vendor-profile-self-service.tsx, /src/styles/globals.css[22m
+[2m12:27:58 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/shared/breadcrumbs.tsx, /src/styles/globals.css[22m
