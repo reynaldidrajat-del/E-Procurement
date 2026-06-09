@@ -1,0 +1,63 @@
+[83144] 09 Jun 11:05:58.285 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+[83144] 09 Jun 11:05:58.285 # Redis version=5.0.14.1, bits=64, commit=ec77f72d, modified=0, pid=83144, just started
+[83144] 09 Jun 11:05:58.285 # Warning: no config file specified, using the default config. In order to specify a config file use c:\laragon\bin\redis\redis-x64-5.0.14.1\redis-server.exe /path/to/redis.conf
+[83144] 09 Jun 11:05:58.300 * Running mode=standalone, port=6379.
+[83144] 09 Jun 11:05:58.300 # Server initialized
+[83144] 09 Jun 11:05:58.300 * DB loaded from disk: 0.001 seconds
+[83144] 09 Jun 11:05:58.300 * Ready to accept connections
+[83144] 09 Jun 11:28:28.635 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 11:28:28.653 * Background saving started by pid 25624
+[83144] 09 Jun 11:28:28.759 # fork operation complete
+[83144] 09 Jun 11:28:28.768 * Background saving terminated with success
+[83144] 09 Jun 13:10:34.728 * 1 changes in 3600 seconds. Saving...
+[83144] 09 Jun 13:10:34.744 * Background saving started by pid 38860
+[83144] 09 Jun 13:10:34.852 # fork operation complete
+[83144] 09 Jun 13:10:34.861 * Background saving terminated with success
+[83144] 09 Jun 14:10:35.080 * 1 changes in 3600 seconds. Saving...
+[83144] 09 Jun 14:10:35.094 * Background saving started by pid 20280
+[83144] 09 Jun 14:10:35.197 # fork operation complete
+[83144] 09 Jun 14:10:35.203 * Background saving terminated with success
+[83144] 09 Jun 14:31:29.869 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 14:31:29.883 * Background saving started by pid 57752
+[83144] 09 Jun 14:31:29.991 # fork operation complete
+[83144] 09 Jun 14:31:29.997 * Background saving terminated with success
+[83144] 09 Jun 14:45:13.587 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 14:45:13.600 * Background saving started by pid 65992
+[83144] 09 Jun 14:45:13.707 # fork operation complete
+[83144] 09 Jun 14:45:13.714 * Background saving terminated with success
+[83144] 09 Jun 15:45:14.002 * 1 changes in 3600 seconds. Saving...
+[83144] 09 Jun 15:45:14.025 * Background saving started by pid 34812
+[83144] 09 Jun 15:45:14.130 # fork operation complete
+[83144] 09 Jun 15:45:14.136 * Background saving terminated with success
+[83144] 09 Jun 15:53:02.242 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 15:53:02.262 * Background saving started by pid 3132
+[83144] 09 Jun 15:53:02.364 # fork operation complete
+[83144] 09 Jun 15:53:02.372 * Background saving terminated with success
+[83144] 09 Jun 16:02:01.422 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 16:02:01.436 * Background saving started by pid 62656
+[83144] 09 Jun 16:02:01.546 # fork operation complete
+[83144] 09 Jun 16:02:01.550 * Background saving terminated with success
+[83144] 09 Jun 16:07:02.095 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 16:07:02.109 * Background saving started by pid 11496
+[83144] 09 Jun 16:07:02.223 # fork operation complete
+[83144] 09 Jun 16:07:02.229 * Background saving terminated with success
+[83144] 09 Jun 16:40:51.024 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 16:40:51.042 * Background saving started by pid 56052
+[83144] 09 Jun 16:40:51.160 # fork operation complete
+[83144] 09 Jun 16:40:51.168 * Background saving terminated with success
+[83144] 09 Jun 16:46:02.052 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 16:46:02.061 * Background saving started by pid 85388
+[83144] 09 Jun 16:46:02.169 # fork operation complete
+[83144] 09 Jun 16:46:02.171 * Background saving terminated with success
+[83144] 09 Jun 17:25:09.276 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 17:25:09.288 * Background saving started by pid 83668
+[83144] 09 Jun 17:25:09.392 # fork operation complete
+[83144] 09 Jun 17:25:09.398 * Background saving terminated with success
+[83144] 09 Jun 17:42:07.504 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 17:42:07.524 * Background saving started by pid 82780
+[83144] 09 Jun 17:42:07.629 # fork operation complete
+[83144] 09 Jun 17:42:07.631 * Background saving terminated with success
+[83144] 09 Jun 17:47:27.272 * 100 changes in 300 seconds. Saving...
+[83144] 09 Jun 17:47:27.283 * Background saving started by pid 25256
+[83144] 09 Jun 17:47:27.384 # fork operation complete
+[83144] 09 Jun 17:47:27.389 * Background saving terminated with success

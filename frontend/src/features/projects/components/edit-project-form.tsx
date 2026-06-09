@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Button, Input, Select } from '@/components/ui';
 import { editProjectSchema, type EditProjectFormValues } from '../schemas/project-schema';
 import { useUpdateProject } from '../hooks/use-projects';
+import { useProjectBudget } from '../hooks/use-project-budget';
 import type { Project } from '../types';
 
 interface EditProjectFormProps {
@@ -13,10 +14,12 @@ interface EditProjectFormProps {
 
 export function EditProjectForm({ project, onSuccess, onCancel }: EditProjectFormProps) {
   const updateProject = useUpdateProject(project.id);
+  const { data: projectBudget, isLoading: isBudgetLoading } = useProjectBudget(project.id);
 
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm<EditProjectFormValues>({
     resolver: zodResolver(editProjectSchema),
@@ -29,7 +32,19 @@ export function EditProjectForm({ project, onSuccess, onCancel }: EditProjectFor
     },
   });
 
+  const budgetReadyForActivation =
+    projectBudget?.status === 'active' || projectBudget?.status === 'revised';
+  const canSelectActive = project.status === 'active' || isBudgetLoading || budgetReadyForActivation;
+
   const onSubmit = (data: EditProjectFormValues) => {
+    if (data.status === 'active' && project.status !== 'active' && !budgetReadyForActivation) {
+      setError('status', {
+        type: 'manual',
+        message: 'Create and activate project budget before setting project Active.',
+      });
+      return;
+    }
+
     updateProject.mutate(
       {
         name: data.name,
@@ -89,12 +104,21 @@ export function EditProjectForm({ project, onSuccess, onCancel }: EditProjectFor
         label="Status"
         options={[
           { value: 'draft', label: 'Draft' },
-          { value: 'active', label: 'Active' },
+          {
+            value: 'active',
+            label: canSelectActive ? 'Active' : 'Active - activate budget first',
+            disabled: !canSelectActive,
+          },
           { value: 'on_hold', label: 'On Hold' },
           { value: 'completed', label: 'Completed' },
           { value: 'cancelled', label: 'Cancelled' },
         ]}
         error={errors.status?.message}
+        helperText={
+          project.status !== 'active' && !budgetReadyForActivation
+            ? 'Active status requires an active or revised project budget.'
+            : undefined
+        }
         {...register('status')}
       />
 

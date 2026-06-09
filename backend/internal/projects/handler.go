@@ -261,6 +261,8 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) {
 		response.Conflict(w, "project code already exists")
 	case errors.Is(err, ErrInvalidStatus):
 		response.BadRequest(w, "invalid project status")
+	case errors.Is(err, ErrBudgetRequired):
+		response.Error(w, http.StatusUnprocessableEntity, "BUDGET_REQUIRED", err.Error())
 	case errors.Is(err, ErrWBSNotFound):
 		response.NotFound(w, "WBS not found")
 	case errors.Is(err, ErrWBSMaxDepth):

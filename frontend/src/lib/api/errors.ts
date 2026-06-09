@@ -74,6 +74,10 @@ export function logFrontendError(error: unknown, context: string): void {
   });
 }
 
+export function isApiNotFoundError(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 404;
+}
+
 function isAxiosError(error: unknown): error is AxiosError {
   return Boolean(error && typeof error === 'object' && 'isAxiosError' in error);
 }

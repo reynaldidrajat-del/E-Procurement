@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,18 +37,64 @@ var (
 	ErrInvalidRejectionRemarks = errors.New("rejection remarks must be between 10 and 1000 characters")
 	ErrPRNotApprovable         = errors.New("purchase request is not in a status that can be approved")
 	ErrPRNotRejectable         = errors.New("purchase request is not in a status that can be rejected")
+	ErrBOQLineNotFound         = errors.New("BOQ line not found")
+	ErrBOQQuantityExceeded     = errors.New("requested quantity exceeds remaining BOQ quantity")
+	ErrInvalidAddendumLine     = errors.New("invalid PR addendum line")
+	ErrInvalidAddendumType     = errors.New("addendum type must be addition or reduction")
 )
+
+// BOQProvider defines the interface for accessing BOQ line data.
+// This decouples the purchase-requests package from the boq package.
+type BOQProvider interface {
+	// GetBOQLine returns a BOQ line by ID.
+	GetBOQLine(ctx context.Context, id uuid.UUID) (*BOQLineInfo, error)
+	// UpdateProcuredQuantity adds to the procured quantity of a BOQ line.
+	UpdateProcuredQuantity(ctx context.Context, lineID uuid.UUID, newProcuredQty float64) error
+}
+
+// BOQLineInfo contains the BOQ line data needed by the PR service.
+type BOQLineInfo struct {
+	ID                uuid.UUID
+	ProjectID         uuid.UUID
+	WbsID             uuid.UUID
+	Quantity          float64
+	UnitPrice         float64
+	ProcuredQuantity  float64
+	RemainingQuantity float64
+	Status            string
+}
 
 // --- Input Types ---
 
+// BOQSelectionItem represents a BOQ line selected for a PR with the quantity to procure.
+type BOQSelectionItem struct {
+	WbsID     string  `json:"wbs_id" validate:"required,uuid"`
+	BOQLineID string  `json:"boq_line_id" validate:"required,uuid"`
+	Quantity  float64 `json:"quantity" validate:"required,gt=0"`
+}
+
+// PRAddendumInput represents a material or cost addition/reduction entered during PR creation.
+type PRAddendumInput struct {
+	Type              string   `json:"type" validate:"required,oneof=addition reduction"`
+	BOQLineID         string   `json:"boq_line_id,omitempty" validate:"omitempty,uuid"`
+	ItemDescription   string   `json:"item_description" validate:"required,max=500"`
+	OriginalQuantity  *float64 `json:"original_quantity,omitempty"`
+	AdjustedQuantity  float64  `json:"adjusted_quantity" validate:"required,gt=0"`
+	OriginalUnitPrice *float64 `json:"original_unit_price,omitempty"`
+	AdjustedUnitPrice float64  `json:"adjusted_unit_price" validate:"required,gt=0"`
+	Reason            string   `json:"reason" validate:"required,min=10,max=1000"`
+}
+
 type CreatePRInput struct {
-	ProjectID    string `json:"project_id" validate:"required,uuid"`
-	WbsID        string `json:"wbs_id" validate:"required,uuid"`
-	CostCodeID   string `json:"cost_code_id" validate:"required,uuid"`
-	Title        string `json:"title" validate:"required,max=200"`
-	Description  string `json:"description,omitempty" validate:"omitempty,max=2000"`
-	Priority     string `json:"priority,omitempty" validate:"omitempty,oneof=low normal high urgent"`
-	RequiredDate string `json:"required_date,omitempty"`
+	ProjectID     string             `json:"project_id" validate:"required,uuid"`
+	WbsID         string             `json:"wbs_id" validate:"required,uuid"`
+	CostCodeID    string             `json:"cost_code_id" validate:"required,uuid"`
+	Title         string             `json:"title" validate:"required,max=200"`
+	Description   string             `json:"description,omitempty" validate:"omitempty,max=2000"`
+	Priority      string             `json:"priority,omitempty" validate:"omitempty,oneof=low normal high urgent"`
+	RequiredDate  string             `json:"required_date,omitempty"`
+	WbsItems      []BOQSelectionItem `json:"wbs_items,omitempty" validate:"omitempty,dive"`
+	AddendumItems []PRAddendumInput  `json:"addendum_items,omitempty" validate:"omitempty,dive"`
 }
 
 type AddLineItemsInput struct {
@@ -69,26 +116,58 @@ type RejectPRInput struct {
 
 // --- Response Types ---
 
-type PRResponse struct {
+// PRBOQLineRecord represents a BOQ line selection stored with a PR.
+type PRBOQLineRecord struct {
+	ID        uuid.UUID `json:"id"`
+	PRID      uuid.UUID `json:"pr_id"`
+	WbsID     uuid.UUID `json:"wbs_id"`
+	BOQLineID uuid.UUID `json:"boq_line_id"`
+	Quantity  float64   `json:"quantity"`
+	UnitPrice float64   `json:"unit_price"`
+	Total     float64   `json:"total"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// PRAddendumLineRecord represents an addendum addition or reduction stored with a PR.
+type PRAddendumLineRecord struct {
 	ID                uuid.UUID  `json:"id"`
-	PRNumber          string     `json:"pr_number"`
-	ProjectID         uuid.UUID  `json:"project_id"`
-	WbsID             uuid.UUID  `json:"wbs_id"`
-	CostCodeID        uuid.UUID  `json:"cost_code_id"`
-	BudgetLineID      uuid.UUID  `json:"budget_line_id"`
-	Title             string     `json:"title"`
-	Description       *string    `json:"description,omitempty"`
-	Priority          string     `json:"priority"`
-	RequiredDate      *string    `json:"required_date,omitempty"`
-	EstimatedValue    float64    `json:"estimated_value"`
-	Status            string     `json:"status"`
-	BudgetCheckPassed *bool      `json:"budget_check_passed,omitempty"`
-	BudgetCheckAt     *time.Time `json:"budget_check_at,omitempty"`
-	SubmittedBy       *uuid.UUID `json:"submitted_by,omitempty"`
-	SubmittedAt       *time.Time `json:"submitted_at,omitempty"`
+	PRID              uuid.UUID  `json:"pr_id"`
+	BOQLineID         *uuid.UUID `json:"boq_line_id,omitempty"`
+	Type              string     `json:"type"`
+	ItemDescription   string     `json:"item_description"`
+	OriginalQuantity  *float64   `json:"original_quantity,omitempty"`
+	AdjustedQuantity  float64    `json:"adjusted_quantity"`
+	OriginalUnitPrice *float64   `json:"original_unit_price,omitempty"`
+	AdjustedUnitPrice float64    `json:"adjusted_unit_price"`
+	OriginalValue     *float64   `json:"original_value,omitempty"`
+	AdjustedValue     float64    `json:"adjusted_value"`
+	Reason            string     `json:"reason"`
 	CreatedBy         uuid.UUID  `json:"created_by"`
 	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
+type PRResponse struct {
+	ID                uuid.UUID              `json:"id"`
+	PRNumber          string                 `json:"pr_number"`
+	ProjectID         uuid.UUID              `json:"project_id"`
+	WbsID             uuid.UUID              `json:"wbs_id"`
+	CostCodeID        uuid.UUID              `json:"cost_code_id"`
+	BudgetLineID      uuid.UUID              `json:"budget_line_id"`
+	Title             string                 `json:"title"`
+	Description       *string                `json:"description,omitempty"`
+	Priority          string                 `json:"priority"`
+	RequiredDate      *string                `json:"required_date,omitempty"`
+	EstimatedValue    float64                `json:"estimated_value"`
+	Status            string                 `json:"status"`
+	BudgetCheckPassed *bool                  `json:"budget_check_passed,omitempty"`
+	BudgetCheckAt     *time.Time             `json:"budget_check_at,omitempty"`
+	SubmittedBy       *uuid.UUID             `json:"submitted_by,omitempty"`
+	SubmittedAt       *time.Time             `json:"submitted_at,omitempty"`
+	CreatedBy         uuid.UUID              `json:"created_by"`
+	CreatedAt         time.Time              `json:"created_at"`
+	UpdatedAt         time.Time              `json:"updated_at"`
+	BOQLines          []PRBOQLineRecord      `json:"boq_lines,omitempty"`
+	AddendumLines     []PRAddendumLineRecord `json:"addendum_lines,omitempty"`
 }
 
 type LineItemResponse struct {
@@ -138,12 +217,16 @@ type Service interface {
 type service struct {
 	repo            Repository
 	budgetValidator budget.Validator
+	boqProvider     BOQProvider
 }
 
-func NewService(repo Repository, budgetValidator budget.Validator) Service {
+// NewService creates a new purchase requests service.
+// boqProvider may be nil if BOQ integration is not yet wired; in that case, BOQ selection is skipped.
+func NewService(repo Repository, budgetValidator budget.Validator, boqProvider BOQProvider) Service {
 	return &service{
 		repo:            repo,
 		budgetValidator: budgetValidator,
+		boqProvider:     boqProvider,
 	}
 }
 
@@ -181,6 +264,7 @@ func (s *service) ListPRs(ctx context.Context, limit, offset int32, projectID, s
 }
 
 // CreatePR creates a new purchase request with project/WBS/cost code validation.
+// If WbsItems are provided, validates BOQ line availability and stores selections.
 func (s *service) CreatePR(ctx context.Context, userID uuid.UUID, input CreatePRInput) (*PRResponse, error) {
 	projectID, err := uuid.Parse(input.ProjectID)
 	if err != nil {
@@ -195,7 +279,7 @@ func (s *service) CreatePR(ctx context.Context, userID uuid.UUID, input CreatePR
 		return nil, ErrCostCodeNotFound
 	}
 
-	// Validate project exists and is active
+	// Validate project exists and is active (Req 1.1, 1.2)
 	project, err := s.repo.GetProjectByID(ctx, projectID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -240,6 +324,66 @@ func (s *service) CreatePR(ctx context.Context, userID uuid.UUID, input CreatePR
 		return nil, fmt.Errorf("getting budget line: %w", err)
 	}
 
+	// Validate BOQ selections if provided (Req 5.1, 5.2, 5.3)
+	var boqRecords []PRBOQLineRecord
+	if len(input.WbsItems) > 0 && s.boqProvider != nil {
+		for _, item := range input.WbsItems {
+			itemWbsID, parseErr := uuid.Parse(item.WbsID)
+			if parseErr != nil {
+				return nil, ErrWBSNotFound
+			}
+
+			boqLineID, parseErr := uuid.Parse(item.BOQLineID)
+			if parseErr != nil {
+				return nil, ErrBOQLineNotFound
+			}
+
+			// Validate that the referenced WBS belongs to the same project
+			if itemWbsID != wbsID {
+				// Check if this WBS also belongs to the project (multi-WBS PR support)
+				itemWbs, wbsErr := s.repo.GetWBSByID(ctx, itemWbsID)
+				if wbsErr != nil {
+					return nil, ErrWBSNotFound
+				}
+				if itemWbs.ProjectID != projectID {
+					return nil, ErrWBSNotFound
+				}
+			}
+
+			// Validate BOQ line exists and belongs to the correct project/WBS
+			boqLine, boqErr := s.boqProvider.GetBOQLine(ctx, boqLineID)
+			if boqErr != nil {
+				return nil, ErrBOQLineNotFound
+			}
+			if boqLine.ProjectID != projectID || boqLine.WbsID != itemWbsID {
+				return nil, ErrBOQLineNotFound
+			}
+			if boqLine.Status != "active" {
+				return nil, ErrBOQLineNotFound
+			}
+
+			// Validate quantity does not exceed remaining (Req 5.3)
+			if item.Quantity > boqLine.RemainingQuantity {
+				return nil, fmt.Errorf("%w: requested %.4f but only %.4f remaining for BOQ line %s",
+					ErrBOQQuantityExceeded, item.Quantity, boqLine.RemainingQuantity, boqLineID.String())
+			}
+
+			boqRecords = append(boqRecords, PRBOQLineRecord{
+				ID:        uuid.New(),
+				WbsID:     itemWbsID,
+				BOQLineID: boqLineID,
+				Quantity:  item.Quantity,
+				UnitPrice: boqLine.UnitPrice,
+				Total:     item.Quantity * boqLine.UnitPrice,
+			})
+		}
+	}
+
+	addendumRecords, addendumTotal, err := s.buildAddendumRecords(ctx, projectID, userID, input.AddendumItems)
+	if err != nil {
+		return nil, err
+	}
+
 	// Generate PR number: PR-YYYY-NNNN
 	year := fmt.Sprintf("%d", time.Now().Year())
 	seq, err := s.repo.GetNextPRSequence(ctx, year)
@@ -262,6 +406,16 @@ func (s *service) CreatePR(ctx context.Context, userID uuid.UUID, input CreatePR
 		}
 	}
 
+	// Calculate initial estimated value from BOQ selections
+	var initialEstimatedValue float64
+	for _, rec := range boqRecords {
+		initialEstimatedValue += rec.Total
+	}
+	initialEstimatedValue += addendumTotal
+	if initialEstimatedValue < 0 {
+		return nil, ErrInvalidAddendumLine
+	}
+
 	pr, err := s.repo.CreatePurchaseRequest(ctx, db.CreatePurchaseRequestParams{
 		PrNumber:       prNumber,
 		ProjectID:      projectID,
@@ -272,7 +426,7 @@ func (s *service) CreatePR(ctx context.Context, userID uuid.UUID, input CreatePR
 		Description:    toPgText(input.Description),
 		Priority:       priority,
 		RequiredDate:   requiredDate,
-		EstimatedValue: float64ToNumeric(0),
+		EstimatedValue: float64ToNumeric(initialEstimatedValue),
 		Status:         "draft",
 		CreatedBy:      userID,
 	})
@@ -280,8 +434,132 @@ func (s *service) CreatePR(ctx context.Context, userID uuid.UUID, input CreatePR
 		return nil, fmt.Errorf("creating purchase request: %w", err)
 	}
 
-	log.Info().Str("pr_id", pr.ID.String()).Str("pr_number", prNumber).Msg("purchase request created")
-	return toPRResponse(pr), nil
+	// Store BOQ line selections
+	if len(boqRecords) > 0 {
+		for i := range boqRecords {
+			boqRecords[i].PRID = pr.ID
+			boqRecords[i].CreatedAt = pr.CreatedAt
+		}
+		if err := s.repo.CreatePRBOQLines(ctx, boqRecords); err != nil {
+			return nil, fmt.Errorf("storing BOQ line selections: %w", err)
+		}
+	}
+
+	// Store PR addendum lines
+	if len(addendumRecords) > 0 {
+		for i := range addendumRecords {
+			addendumRecords[i].PRID = pr.ID
+			addendumRecords[i].CreatedAt = pr.CreatedAt
+		}
+		if err := s.repo.CreatePRAddendumLines(ctx, addendumRecords); err != nil {
+			return nil, fmt.Errorf("storing PR addendum lines: %w", err)
+		}
+	}
+
+	log.Info().
+		Str("pr_id", pr.ID.String()).
+		Str("pr_number", prNumber).
+		Int("boq_lines", len(boqRecords)).
+		Int("addendum_lines", len(addendumRecords)).
+		Msg("purchase request created")
+
+	resp := toPRResponse(pr)
+	resp.BOQLines = boqRecords
+	resp.AddendumLines = addendumRecords
+	return resp, nil
+}
+
+func (s *service) buildAddendumRecords(ctx context.Context, projectID, userID uuid.UUID, items []PRAddendumInput) ([]PRAddendumLineRecord, float64, error) {
+	if len(items) == 0 {
+		return nil, 0, nil
+	}
+
+	records := make([]PRAddendumLineRecord, 0, len(items))
+	var total float64
+
+	for _, item := range items {
+		addendumType := strings.TrimSpace(item.Type)
+		if addendumType != "addition" && addendumType != "reduction" {
+			return nil, 0, ErrInvalidAddendumType
+		}
+
+		description := strings.TrimSpace(item.ItemDescription)
+		reason := strings.TrimSpace(item.Reason)
+		if description == "" || len(reason) < 10 || item.AdjustedQuantity <= 0 || item.AdjustedUnitPrice <= 0 {
+			return nil, 0, ErrInvalidAddendumLine
+		}
+
+		originalQuantity := item.OriginalQuantity
+		originalUnitPrice := item.OriginalUnitPrice
+		var boqLineID *uuid.UUID
+
+		if item.BOQLineID != "" {
+			parsedBOQLineID, err := uuid.Parse(item.BOQLineID)
+			if err != nil {
+				return nil, 0, ErrBOQLineNotFound
+			}
+			if s.boqProvider == nil {
+				return nil, 0, ErrBOQLineNotFound
+			}
+
+			boqLine, err := s.boqProvider.GetBOQLine(ctx, parsedBOQLineID)
+			if err != nil {
+				return nil, 0, ErrBOQLineNotFound
+			}
+			if boqLine.ProjectID != projectID || boqLine.Status != "active" {
+				return nil, 0, ErrBOQLineNotFound
+			}
+
+			boqLineID = &parsedBOQLineID
+			if originalQuantity == nil {
+				value := boqLine.Quantity
+				originalQuantity = &value
+			}
+			if originalUnitPrice == nil {
+				value := boqLine.UnitPrice
+				originalUnitPrice = &value
+			}
+		}
+
+		if originalQuantity != nil && *originalQuantity < 0 {
+			return nil, 0, ErrInvalidAddendumLine
+		}
+		if originalUnitPrice != nil && *originalUnitPrice < 0 {
+			return nil, 0, ErrInvalidAddendumLine
+		}
+		if addendumType == "reduction" && originalQuantity != nil && item.AdjustedQuantity > *originalQuantity {
+			return nil, 0, ErrInvalidAddendumLine
+		}
+
+		var originalValue *float64
+		if originalQuantity != nil && originalUnitPrice != nil {
+			value := *originalQuantity * *originalUnitPrice
+			originalValue = &value
+		}
+
+		adjustedValue := item.AdjustedQuantity * item.AdjustedUnitPrice
+		if addendumType == "reduction" {
+			adjustedValue = -adjustedValue
+		}
+		total += adjustedValue
+
+		records = append(records, PRAddendumLineRecord{
+			ID:                uuid.New(),
+			BOQLineID:         boqLineID,
+			Type:              addendumType,
+			ItemDescription:   description,
+			OriginalQuantity:  originalQuantity,
+			AdjustedQuantity:  item.AdjustedQuantity,
+			OriginalUnitPrice: originalUnitPrice,
+			AdjustedUnitPrice: item.AdjustedUnitPrice,
+			OriginalValue:     originalValue,
+			AdjustedValue:     adjustedValue,
+			Reason:            reason,
+			CreatedBy:         userID,
+		})
+	}
+
+	return records, total, nil
 }
 
 // GetPR retrieves a purchase request by ID.
@@ -293,7 +571,18 @@ func (s *service) GetPR(ctx context.Context, prID uuid.UUID) (*PRResponse, error
 		}
 		return nil, fmt.Errorf("getting purchase request: %w", err)
 	}
-	return toPRResponse(pr), nil
+	resp := toPRResponse(pr)
+	boqLines, err := s.repo.GetPRBOQLines(ctx, prID)
+	if err != nil {
+		return nil, fmt.Errorf("listing PR BOQ lines: %w", err)
+	}
+	resp.BOQLines = boqLines
+	addendumLines, err := s.repo.GetPRAddendumLines(ctx, prID)
+	if err != nil {
+		return nil, fmt.Errorf("listing PR addendum lines: %w", err)
+	}
+	resp.AddendumLines = addendumLines
+	return resp, nil
 }
 
 func (s *service) GetPRLineItems(ctx context.Context, prID uuid.UUID) ([]LineItemResponse, error) {
@@ -336,7 +625,6 @@ func (s *service) AddLineItems(ctx context.Context, prID uuid.UUID, input AddLin
 	}
 
 	var responses []LineItemResponse
-	var totalEstimatedValue float64
 
 	for i, item := range input.Items {
 		estimatedTotal := item.Quantity * item.EstimatedUnitPrice
@@ -357,17 +645,12 @@ func (s *service) AddLineItems(ctx context.Context, prID uuid.UUID, input AddLin
 		}
 
 		responses = append(responses, *toLineItemResponse(lineItem))
-		totalEstimatedValue += estimatedTotal
 	}
 
-	// Update PR estimated value (sum of all line items)
-	allItems, err := s.repo.ListPRLineItems(ctx, prID)
+	// Update PR estimated value from both manual product lines and BOQ selections.
+	totalValue, _, _, _, err := s.calculatePRTotalValue(ctx, prID)
 	if err != nil {
-		return nil, fmt.Errorf("listing line items: %w", err)
-	}
-	var totalValue float64
-	for _, item := range allItems {
-		totalValue += numericToFloat64(item.EstimatedTotal)
+		return nil, err
 	}
 
 	err = s.repo.UpdatePurchaseRequestEstimatedValue(ctx, prID, float64ToNumeric(totalValue))
@@ -395,23 +678,20 @@ func (s *service) SubmitPR(ctx context.Context, prID uuid.UUID, userID uuid.UUID
 		return nil, ErrPRNotSubmittable
 	}
 
-	// Verify at least 1 line item exists
-	itemCount, err := s.repo.CountPRLineItems(ctx, prID)
+	// Verify at least 1 manual product line or BOQ selection exists.
+	totalValue, itemCount, boqLines, addendumLines, err := s.calculatePRTotalValue(ctx, prID)
 	if err != nil {
-		return nil, fmt.Errorf("counting line items: %w", err)
+		return nil, err
 	}
-	if itemCount < minLineItems {
+	if itemCount < minLineItems && len(boqLines) == 0 && len(addendumLines) == 0 {
 		return nil, ErrNoLineItems
 	}
-
-	// Calculate total estimated value from line items
-	items, err := s.repo.ListPRLineItems(ctx, prID)
-	if err != nil {
-		return nil, fmt.Errorf("listing line items: %w", err)
+	if totalValue <= 0 {
+		return nil, ErrInvalidAddendumLine
 	}
-	var totalValue float64
-	for _, item := range items {
-		totalValue += numericToFloat64(item.EstimatedTotal)
+
+	if err := s.repo.UpdatePurchaseRequestEstimatedValue(ctx, prID, float64ToNumeric(totalValue)); err != nil {
+		return nil, fmt.Errorf("updating estimated value: %w", err)
 	}
 
 	// Budget check (Req 6.4, 6.5)
@@ -420,6 +700,17 @@ func (s *service) SubmitPR(ctx context.Context, prID uuid.UUID, userID uuid.UUID
 	)
 	if err != nil {
 		return nil, fmt.Errorf("checking budget availability: %w", err)
+	}
+
+	wbsShortfall, err := s.calculateWBSBudgetShortfall(ctx, pr, totalValue, boqLines)
+	if err != nil {
+		return nil, err
+	}
+	if wbsShortfall > 0 {
+		budgetResult.Available = false
+		if wbsShortfall > budgetResult.Shortfall {
+			budgetResult.Shortfall = wbsShortfall
+		}
 	}
 
 	// Record budget check result
@@ -440,6 +731,8 @@ func (s *service) SubmitPR(ctx context.Context, prID uuid.UUID, userID uuid.UUID
 
 		// Return the PR in draft status with shortfall info
 		prResp := toPRResponse(pr)
+		prResp.BOQLines = boqLines
+		prResp.AddendumLines = addendumLines
 		return &SubmitResult{
 				PR:                prResp,
 				BudgetCheckPassed: false,
@@ -472,6 +765,9 @@ func (s *service) SubmitPR(ctx context.Context, prID uuid.UUID, userID uuid.UUID
 	if err != nil {
 		return nil, fmt.Errorf("getting updated PR: %w", err)
 	}
+	prResp := toPRResponse(updatedPR)
+	prResp.BOQLines = boqLines
+	prResp.AddendumLines = addendumLines
 
 	log.Info().
 		Str("pr_id", prID.String()).
@@ -480,7 +776,7 @@ func (s *service) SubmitPR(ctx context.Context, prID uuid.UUID, userID uuid.UUID
 		Msg("purchase request submitted successfully")
 
 	return &SubmitResult{
-		PR:                    toPRResponse(updatedPR),
+		PR:                    prResp,
 		BudgetCheckPassed:     true,
 		ProcurementPlanLinked: planLinked,
 		PlanLinkageWarning:    planWarning,
@@ -488,7 +784,72 @@ func (s *service) SubmitPR(ctx context.Context, prID uuid.UUID, userID uuid.UUID
 	}, nil
 }
 
+func (s *service) calculatePRTotalValue(ctx context.Context, prID uuid.UUID) (float64, int64, []PRBOQLineRecord, []PRAddendumLineRecord, error) {
+	items, err := s.repo.ListPRLineItems(ctx, prID)
+	if err != nil {
+		return 0, 0, nil, nil, fmt.Errorf("listing line items: %w", err)
+	}
+	var totalValue float64
+	for _, item := range items {
+		totalValue += numericToFloat64(item.EstimatedTotal)
+	}
+
+	boqLines, err := s.repo.GetPRBOQLines(ctx, prID)
+	if err != nil {
+		return 0, 0, nil, nil, fmt.Errorf("listing PR BOQ lines: %w", err)
+	}
+
+	for _, line := range boqLines {
+		totalValue += line.Total
+	}
+
+	addendumLines, err := s.repo.GetPRAddendumLines(ctx, prID)
+	if err != nil {
+		return 0, 0, nil, nil, fmt.Errorf("listing PR addendum lines: %w", err)
+	}
+	for _, line := range addendumLines {
+		totalValue += line.AdjustedValue
+	}
+
+	return totalValue, int64(len(items)), boqLines, addendumLines, nil
+}
+
+func (s *service) calculateWBSBudgetShortfall(ctx context.Context, pr db.PurchaseRequest, totalValue float64, boqLines []PRBOQLineRecord) (float64, error) {
+	requiredByWBS := make(map[uuid.UUID]float64)
+	var boqTotal float64
+	for _, line := range boqLines {
+		requiredByWBS[line.WbsID] += line.Total
+		boqTotal += line.Total
+	}
+
+	headerAmount := totalValue - boqTotal
+	if headerAmount > 0 {
+		requiredByWBS[pr.WbsID] += headerAmount
+	}
+
+	var totalShortfall float64
+	for wbsID, requiredAmount := range requiredByWBS {
+		if requiredAmount <= 0 {
+			continue
+		}
+
+		remaining, err := s.repo.GetWBSRemainingBudget(ctx, pr.ProjectID, wbsID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return 0, ErrBudgetLineNotFound
+			}
+			return 0, fmt.Errorf("checking WBS remaining budget: %w", err)
+		}
+		if requiredAmount > remaining {
+			totalShortfall += requiredAmount - remaining
+		}
+	}
+
+	return totalShortfall, nil
+}
+
 // ApprovePR approves a purchase request (Req 6.8).
+// On approval, updates BOQ procured_quantity for all linked BOQ lines (Req 5.6).
 func (s *service) ApprovePR(ctx context.Context, prID uuid.UUID) (*PRResponse, error) {
 	pr, err := s.repo.GetPurchaseRequestByID(ctx, prID)
 	if err != nil {
@@ -508,13 +869,40 @@ func (s *service) ApprovePR(ctx context.Context, prID uuid.UUID) (*PRResponse, e
 		return nil, fmt.Errorf("approving purchase request: %w", err)
 	}
 
+	// Update BOQ procured_quantity for all linked BOQ lines (Req 5.6)
+	if s.boqProvider != nil {
+		boqLines, boqErr := s.repo.GetPRBOQLines(ctx, prID)
+		if boqErr == nil && len(boqLines) > 0 {
+			for _, boqRec := range boqLines {
+				// Get current BOQ line to calculate new procured quantity
+				boqLine, getErr := s.boqProvider.GetBOQLine(ctx, boqRec.BOQLineID)
+				if getErr != nil {
+					log.Warn().Err(getErr).Str("boq_line_id", boqRec.BOQLineID.String()).Msg("failed to get BOQ line for procurement update")
+					continue
+				}
+
+				newProcuredQty := boqLine.ProcuredQuantity + boqRec.Quantity
+				if updateErr := s.boqProvider.UpdateProcuredQuantity(ctx, boqRec.BOQLineID, newProcuredQty); updateErr != nil {
+					log.Error().Err(updateErr).Str("boq_line_id", boqRec.BOQLineID.String()).Msg("failed to update BOQ procured quantity on PR approval")
+				}
+			}
+		}
+	}
+
 	updated, err := s.repo.GetPurchaseRequestByID(ctx, prID)
 	if err != nil {
 		return nil, fmt.Errorf("getting updated PR: %w", err)
 	}
 
 	log.Info().Str("pr_id", prID.String()).Msg("purchase request approved")
-	return toPRResponse(updated), nil
+	resp := toPRResponse(updated)
+	if boqLines, err := s.repo.GetPRBOQLines(ctx, prID); err == nil {
+		resp.BOQLines = boqLines
+	}
+	if addendumLines, err := s.repo.GetPRAddendumLines(ctx, prID); err == nil {
+		resp.AddendumLines = addendumLines
+	}
+	return resp, nil
 }
 
 // RejectPR rejects a purchase request with mandatory remarks (Req 6.9).
@@ -616,10 +1004,25 @@ func numericToFloat64(n pgtype.Numeric) float64 {
 	return f.Float64
 }
 
+func numericToFloat64Ptr(n pgtype.Numeric) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	value := numericToFloat64(n)
+	return &value
+}
+
 func float64ToNumeric(f float64) pgtype.Numeric {
 	n := pgtype.Numeric{}
 	_ = n.Scan(fmt.Sprintf("%.2f", f))
 	return n
+}
+
+func nullableFloat64ToNumeric(value *float64) any {
+	if value == nil {
+		return nil
+	}
+	return float64ToNumeric(*value)
 }
 
 func toPRResponse(pr db.PurchaseRequest) *PRResponse {

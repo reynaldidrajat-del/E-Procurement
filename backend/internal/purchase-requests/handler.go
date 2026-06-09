@@ -301,7 +301,7 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrPRNotSubmittable):
 		response.BadRequest(w, "Purchase request cannot be submitted in current status")
 	case errors.Is(err, ErrNoLineItems):
-		response.BadRequest(w, "Purchase request must have at least 1 line item before submission")
+		response.BadRequest(w, "Purchase request must have at least 1 product line, BOQ selection, or addendum line before submission")
 	case errors.Is(err, ErrMaxLineItemsExceeded):
 		response.BadRequest(w, "Purchase request cannot have more than 200 line items")
 	case errors.Is(err, ErrBudgetInsufficient):
@@ -312,6 +312,14 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) {
 		response.BadRequest(w, "Purchase request is not in a status that can be approved")
 	case errors.Is(err, ErrPRNotRejectable):
 		response.BadRequest(w, "Purchase request is not in a status that can be rejected")
+	case errors.Is(err, ErrBOQLineNotFound):
+		response.BadRequest(w, "BOQ line not found or does not belong to the selected project/WBS")
+	case errors.Is(err, ErrBOQQuantityExceeded):
+		response.Error(w, http.StatusConflict, "BOQ_QUANTITY_EXCEEDED", err.Error())
+	case errors.Is(err, ErrInvalidAddendumType):
+		response.BadRequest(w, "Addendum type must be addition or reduction")
+	case errors.Is(err, ErrInvalidAddendumLine):
+		response.BadRequest(w, "Addendum lines must have valid quantity, unit price, reason, and a positive final PR value")
 	case errors.Is(err, budget.ErrBudgetLineNotFound):
 		response.BadRequest(w, "Budget line not found")
 	default:

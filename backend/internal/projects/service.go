@@ -18,12 +18,19 @@ var (
 	ErrProjectNotFound    = errors.New("project not found")
 	ErrProjectCodeExists  = errors.New("project code already exists")
 	ErrInvalidStatus      = errors.New("invalid project status")
+	ErrBudgetRequired     = errors.New("cannot activate project without a defined project budget. Please create and activate a project budget first")
 	ErrWBSNotFound        = errors.New("WBS not found")
 	ErrWBSMaxDepth        = errors.New("WBS maximum depth of 5 levels exceeded")
 	ErrWBSParentNotFound  = errors.New("WBS parent not found")
 	ErrWBSProjectMismatch = errors.New("WBS parent belongs to a different project")
 	ErrCostCodeNotFound   = errors.New("cost code not found")
 )
+
+// BudgetChecker is an interface to check whether a project has a defined budget.
+// This is used during project activation to enforce the budget requirement.
+type BudgetChecker interface {
+	HasProjectBudget(ctx context.Context, projectID uuid.UUID) (bool, error)
+}
 
 // Valid project statuses.
 var validStatuses = map[string]bool{
@@ -170,6 +177,7 @@ type Service interface {
 	ListProjects(ctx context.Context, page, perPage int, status string) ([]ProjectResponse, int64, error)
 	GetProjectBudgetOverview(ctx context.Context) (*ProjectBudgetPortfolioResponse, error)
 	UpdateProject(ctx context.Context, id uuid.UUID, input UpdateProjectInput) (*ProjectResponse, error)
+	SetBudgetChecker(bc BudgetChecker)
 
 	CreateWBS(ctx context.Context, projectID uuid.UUID, input CreateWBSInput) (*WBSResponse, error)
 	GetWBSTree(ctx context.Context, projectID uuid.UUID) ([]*WBSResponse, error)
@@ -180,12 +188,20 @@ type Service interface {
 
 // service implements Service.
 type service struct {
-	repo Repository
+	repo          Repository
+	budgetChecker BudgetChecker
 }
 
 // NewService creates a new project service.
+// Optional BudgetChecker can be set via SetBudgetChecker after construction.
 func NewService(repo Repository) Service {
 	return &service{repo: repo}
+}
+
+// SetBudgetChecker sets the budget checker for project activation validation.
+// This allows wiring the dependency after construction to avoid circular imports.
+func (s *service) SetBudgetChecker(bc BudgetChecker) {
+	s.budgetChecker = bc
 }
 
 func (s *service) CreateProject(ctx context.Context, input CreateProjectInput) (*ProjectResponse, error) {
@@ -196,6 +212,10 @@ func (s *service) CreateProject(ctx context.Context, input CreateProjectInput) (
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("checking project code: %w", err)
+	}
+
+	if input.Status == "active" {
+		return nil, ErrBudgetRequired
 	}
 
 	// Parse dates
@@ -330,12 +350,25 @@ func (s *service) GetProjectBudgetOverview(ctx context.Context) (*ProjectBudgetP
 
 func (s *service) UpdateProject(ctx context.Context, id uuid.UUID, input UpdateProjectInput) (*ProjectResponse, error) {
 	// Verify project exists
-	_, err := s.repo.GetProjectByID(ctx, id)
+	existing, err := s.repo.GetProjectByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrProjectNotFound
 		}
 		return nil, fmt.Errorf("getting project: %w", err)
+	}
+
+	// Budget validation: if status is changing to "active", verify a project budget exists
+	if input.Status == "active" && existing.Status != "active" {
+		if s.budgetChecker != nil {
+			hasBudget, err := s.budgetChecker.HasProjectBudget(ctx, id)
+			if err != nil {
+				return nil, fmt.Errorf("checking project budget: %w", err)
+			}
+			if !hasBudget {
+				return nil, ErrBudgetRequired
+			}
+		}
 	}
 
 	startDate := parseDateToPgtype(input.StartDate)

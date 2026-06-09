@@ -211,6 +211,21 @@ func (m *mockRepository) ListCostCodesByCategory(ctx context.Context, arg db.Lis
 	return result, nil
 }
 
+// mockBudgetChecker implements BudgetChecker for testing.
+type mockBudgetChecker struct {
+	projectsWithBudget map[uuid.UUID]bool
+}
+
+func newMockBudgetChecker() *mockBudgetChecker {
+	return &mockBudgetChecker{
+		projectsWithBudget: make(map[uuid.UUID]bool),
+	}
+}
+
+func (m *mockBudgetChecker) HasProjectBudget(ctx context.Context, projectID uuid.UUID) (bool, error) {
+	return m.projectsWithBudget[projectID], nil
+}
+
 // Helper to set up a project in the mock repo.
 func setupProject(repo *mockRepository) uuid.UUID {
 	id := uuid.New()
@@ -280,6 +295,23 @@ func TestCreateProject_DuplicateCode(t *testing.T) {
 	_, err := svc.CreateProject(context.Background(), input)
 	if err != ErrProjectCodeExists {
 		t.Errorf("expected ErrProjectCodeExists, got %v", err)
+	}
+}
+
+func TestCreateProject_ActiveRequiresBudget(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewService(repo)
+
+	input := CreateProjectInput{
+		ProjectCode: "PRJ002",
+		Name:        "Active Project",
+		Status:      "active",
+		CreatedBy:   uuid.New(),
+	}
+
+	_, err := svc.CreateProject(context.Background(), input)
+	if err != ErrBudgetRequired {
+		t.Errorf("expected ErrBudgetRequired, got %v", err)
 	}
 }
 
@@ -398,6 +430,152 @@ func TestUpdateProject_NotFound(t *testing.T) {
 	_, err := svc.UpdateProject(context.Background(), uuid.New(), input)
 	if err != ErrProjectNotFound {
 		t.Errorf("expected ErrProjectNotFound, got %v", err)
+	}
+}
+
+func TestUpdateProject_ActivationRequiresBudget(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewService(repo)
+
+	// Set up a draft project
+	projectID := uuid.New()
+	p := db.Project{
+		ID:          projectID,
+		ProjectCode: "PRJ-DRAFT",
+		Name:        "Draft Project",
+		Status:      "draft",
+		CreatedBy:   uuid.New(),
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
+	}
+	repo.projects[projectID] = p
+	repo.projectCode["PRJ-DRAFT"] = p
+
+	// Set up budget checker with NO budget for this project
+	bc := newMockBudgetChecker()
+	svc.SetBudgetChecker(bc)
+
+	input := UpdateProjectInput{
+		Name:   "Draft Project",
+		Status: "active",
+	}
+
+	_, err := svc.UpdateProject(context.Background(), projectID, input)
+	if err != ErrBudgetRequired {
+		t.Errorf("expected ErrBudgetRequired, got %v", err)
+	}
+
+	// Verify project status remains unchanged
+	project, _ := repo.GetProjectByID(context.Background(), projectID)
+	if project.Status != "draft" {
+		t.Errorf("expected project status to remain 'draft', got %s", project.Status)
+	}
+}
+
+func TestUpdateProject_ActivationSucceedsWithBudget(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewService(repo)
+
+	// Set up a draft project
+	projectID := uuid.New()
+	p := db.Project{
+		ID:          projectID,
+		ProjectCode: "PRJ-BUDGETED",
+		Name:        "Budgeted Project",
+		Status:      "draft",
+		CreatedBy:   uuid.New(),
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
+	}
+	repo.projects[projectID] = p
+	repo.projectCode["PRJ-BUDGETED"] = p
+
+	// Set up budget checker WITH budget for this project
+	bc := newMockBudgetChecker()
+	bc.projectsWithBudget[projectID] = true
+	svc.SetBudgetChecker(bc)
+
+	input := UpdateProjectInput{
+		Name:   "Budgeted Project",
+		Status: "active",
+	}
+
+	result, err := svc.UpdateProject(context.Background(), projectID, input)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "active" {
+		t.Errorf("expected status 'active', got %s", result.Status)
+	}
+}
+
+func TestUpdateProject_ActivationSkippedWhenAlreadyActive(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewService(repo)
+
+	// Set up an already active project
+	projectID := uuid.New()
+	p := db.Project{
+		ID:          projectID,
+		ProjectCode: "PRJ-ACTIVE",
+		Name:        "Active Project",
+		Status:      "active",
+		CreatedBy:   uuid.New(),
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
+	}
+	repo.projects[projectID] = p
+	repo.projectCode["PRJ-ACTIVE"] = p
+
+	// Set up budget checker with NO budget (shouldn't matter since already active)
+	bc := newMockBudgetChecker()
+	svc.SetBudgetChecker(bc)
+
+	input := UpdateProjectInput{
+		Name:   "Active Project",
+		Status: "active",
+	}
+
+	// Should succeed because the project is already active (no transition)
+	result, err := svc.UpdateProject(context.Background(), projectID, input)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "active" {
+		t.Errorf("expected status 'active', got %s", result.Status)
+	}
+}
+
+func TestUpdateProject_NoBudgetCheckerAllowsActivation(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewService(repo)
+
+	// Set up a draft project - NO budget checker set
+	projectID := uuid.New()
+	p := db.Project{
+		ID:          projectID,
+		ProjectCode: "PRJ-NOCHECK",
+		Name:        "No Check Project",
+		Status:      "draft",
+		CreatedBy:   uuid.New(),
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
+	}
+	repo.projects[projectID] = p
+	repo.projectCode["PRJ-NOCHECK"] = p
+
+	input := UpdateProjectInput{
+		Name:   "No Check Project",
+		Status: "active",
+	}
+
+	// Should succeed because no budget checker is set (backward compatibility)
+	result, err := svc.UpdateProject(context.Background(), projectID, input)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "active" {
+		t.Errorf("expected status 'active', got %s", result.Status)
 	}
 }
 

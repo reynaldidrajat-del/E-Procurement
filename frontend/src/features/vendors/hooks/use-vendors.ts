@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
+import { apiClient, normalizeApiArray } from '@/lib/api';
 import type { ApiResponse, PaginatedResponse } from '@/types';
 import type {
   Vendor,
@@ -15,13 +15,21 @@ import type {
 
 const VENDORS_QUERY_KEY = 'vendors';
 
-function normalizeVendorDetail(detail: VendorDetail): VendorDetail {
+type VendorDetailResponse = Omit<VendorDetail, 'contacts' | 'bankAccounts' | 'documents'> & {
+  contacts?: VendorDetail['contacts'] | null;
+  bankAccounts?: VendorDetail['bankAccounts'] | null;
+  documents?: VendorDetail['documents'] | null;
+};
+
+function normalizeVendorDetail(detail: VendorDetailResponse): VendorDetail {
   return {
     ...detail,
-    bankAccounts: detail.bankAccounts.map((account) => ({
+    contacts: normalizeApiArray(detail.contacts),
+    bankAccounts: normalizeApiArray(detail.bankAccounts).map((account) => ({
       ...account,
       accountNumber: account.accountNumber ?? account.accountNumberMask ?? '',
     })),
+    documents: normalizeApiArray(detail.documents),
   };
 }
 
@@ -32,7 +40,10 @@ export function useVendors(params?: VendorListQueryParams) {
       const response = await apiClient.get<PaginatedResponse<Vendor>>('/vendors', {
         params,
       });
-      return response.data;
+      return {
+        ...response.data,
+        data: normalizeApiArray(response.data.data),
+      };
     },
   });
 }
@@ -41,7 +52,7 @@ export function useVendor(id: string) {
   return useQuery({
     queryKey: [VENDORS_QUERY_KEY, id],
     queryFn: async () => {
-      const response = await apiClient.get<ApiResponse<VendorDetail>>(`/vendors/${id}`);
+      const response = await apiClient.get<ApiResponse<VendorDetailResponse>>(`/vendors/${id}`);
       return normalizeVendorDetail(response.data.data);
     },
     enabled: !!id,

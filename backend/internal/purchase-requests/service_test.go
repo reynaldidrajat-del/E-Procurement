@@ -49,6 +49,38 @@ func (m *mockBudgetValidator) ReleaseCommittedCost(ctx context.Context, budgetLi
 	return nil
 }
 
+// --- Mock BOQ Provider ---
+
+type mockBOQProvider struct {
+	lines           map[uuid.UUID]*BOQLineInfo
+	updatedProcured map[uuid.UUID]float64
+}
+
+func newMockBOQProvider() *mockBOQProvider {
+	return &mockBOQProvider{
+		lines:           make(map[uuid.UUID]*BOQLineInfo),
+		updatedProcured: make(map[uuid.UUID]float64),
+	}
+}
+
+func (m *mockBOQProvider) GetBOQLine(ctx context.Context, id uuid.UUID) (*BOQLineInfo, error) {
+	line, ok := m.lines[id]
+	if !ok {
+		return nil, errors.New("boq line not found")
+	}
+	return line, nil
+}
+
+func (m *mockBOQProvider) UpdateProcuredQuantity(ctx context.Context, lineID uuid.UUID, newProcuredQty float64) error {
+	m.updatedProcured[lineID] = newProcuredQty
+	// Also update the mock line to reflect the change
+	if line, ok := m.lines[lineID]; ok {
+		line.ProcuredQuantity = newProcuredQty
+		line.RemainingQuantity = line.Quantity - newProcuredQty
+	}
+	return nil
+}
+
 // --- Mock Repository ---
 
 type mockRepository struct {
@@ -60,6 +92,8 @@ type mockRepository struct {
 	budgetLines      map[string]db.BudgetLine
 	planLinked       bool
 	prSequence       int64
+	boqLines         map[uuid.UUID][]PRBOQLineRecord
+	addendumLines    map[uuid.UUID][]PRAddendumLineRecord
 }
 
 func newMockRepository() *mockRepository {
@@ -72,6 +106,8 @@ func newMockRepository() *mockRepository {
 		budgetLines:      make(map[string]db.BudgetLine),
 		planLinked:       false,
 		prSequence:       1,
+		boqLines:         make(map[uuid.UUID][]PRBOQLineRecord),
+		addendumLines:    make(map[uuid.UUID][]PRAddendumLineRecord),
 	}
 }
 
@@ -261,17 +297,46 @@ func (m *mockRepository) GetBudgetLineByKeys(ctx context.Context, projectID, wbs
 	return bl, nil
 }
 
+func (m *mockRepository) GetWBSRemainingBudget(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error) {
+	return 1000000000, nil
+}
+
 func (m *mockRepository) CheckProcurementPlanLinkage(ctx context.Context, projectID, wbsID, costCodeID uuid.UUID) (bool, error) {
 	return m.planLinked, nil
 }
 
+func (m *mockRepository) CreatePRBOQLines(ctx context.Context, records []PRBOQLineRecord) error {
+	if len(records) > 0 {
+		prID := records[0].PRID
+		m.boqLines[prID] = append(m.boqLines[prID], records...)
+	}
+	return nil
+}
+
+func (m *mockRepository) GetPRBOQLines(ctx context.Context, prID uuid.UUID) ([]PRBOQLineRecord, error) {
+	return m.boqLines[prID], nil
+}
+
+func (m *mockRepository) CreatePRAddendumLines(ctx context.Context, records []PRAddendumLineRecord) error {
+	if len(records) > 0 {
+		prID := records[0].PRID
+		m.addendumLines[prID] = append(m.addendumLines[prID], records...)
+	}
+	return nil
+}
+
+func (m *mockRepository) GetPRAddendumLines(ctx context.Context, prID uuid.UUID) ([]PRAddendumLineRecord, error) {
+	return m.addendumLines[prID], nil
+}
+
 // --- Test Helpers ---
 
-func setupTestService() (*service, *mockRepository, *mockBudgetValidator) {
+func setupTestService() (*service, *mockRepository, *mockBudgetValidator, *mockBOQProvider) {
 	repo := newMockRepository()
 	budgetVal := &mockBudgetValidator{available: true}
-	svc := &service{repo: repo, budgetValidator: budgetVal}
-	return svc, repo, budgetVal
+	boqProv := newMockBOQProvider()
+	svc := &service{repo: repo, budgetValidator: budgetVal, boqProvider: boqProv}
+	return svc, repo, budgetVal, boqProv
 }
 
 func setupTestData(repo *mockRepository) (projectID, wbsID, costCodeID, budgetLineID uuid.UUID) {
@@ -305,7 +370,7 @@ func setupTestData(repo *mockRepository) (projectID, wbsID, costCodeID, budgetLi
 // --- Tests ---
 
 func TestCreatePR_Success(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -340,7 +405,7 @@ func TestCreatePR_Success(t *testing.T) {
 }
 
 func TestCreatePR_ProjectNotFound(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	setupTestData(repo)
 	userID := uuid.New()
 
@@ -358,7 +423,7 @@ func TestCreatePR_ProjectNotFound(t *testing.T) {
 }
 
 func TestCreatePR_ProjectNotActive(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	// Set project to inactive
 	p := repo.projects[projectID]
@@ -380,7 +445,7 @@ func TestCreatePR_ProjectNotActive(t *testing.T) {
 }
 
 func TestAddLineItems_Success(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -432,7 +497,7 @@ func TestAddLineItems_Success(t *testing.T) {
 }
 
 func TestAddLineItems_PRNotDraft(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -459,7 +524,7 @@ func TestAddLineItems_PRNotDraft(t *testing.T) {
 }
 
 func TestSubmitPR_BudgetInsufficient(t *testing.T) {
-	svc, repo, budgetVal := setupTestService()
+	svc, repo, budgetVal, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -488,7 +553,7 @@ func TestSubmitPR_BudgetInsufficient(t *testing.T) {
 }
 
 func TestSubmitPR_Success(t *testing.T) {
-	svc, repo, budgetVal := setupTestService()
+	svc, repo, budgetVal, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 	budgetVal.available = true
@@ -521,7 +586,7 @@ func TestSubmitPR_Success(t *testing.T) {
 }
 
 func TestSubmitPR_RejectedNotSubmittable(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -541,7 +606,7 @@ func TestSubmitPR_RejectedNotSubmittable(t *testing.T) {
 }
 
 func TestSubmitPR_NoLineItems(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -559,7 +624,7 @@ func TestSubmitPR_NoLineItems(t *testing.T) {
 }
 
 func TestRejectPR_Success(t *testing.T) {
-	svc, repo, budgetVal := setupTestService()
+	svc, repo, budgetVal, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 	budgetVal.available = true
@@ -592,7 +657,7 @@ func TestRejectPR_Success(t *testing.T) {
 }
 
 func TestRejectPR_InvalidRemarks(t *testing.T) {
-	svc, repo, budgetVal := setupTestService()
+	svc, repo, budgetVal, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 	budgetVal.available = true
@@ -621,7 +686,7 @@ func TestRejectPR_InvalidRemarks(t *testing.T) {
 }
 
 func TestRejectPR_PartiallyApproved(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -645,7 +710,7 @@ func TestRejectPR_PartiallyApproved(t *testing.T) {
 }
 
 func TestApprovePR_Success(t *testing.T) {
-	svc, repo, budgetVal := setupTestService()
+	svc, repo, budgetVal, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 	budgetVal.available = true
@@ -674,7 +739,7 @@ func TestApprovePR_Success(t *testing.T) {
 }
 
 func TestApprovePR_PartiallyApproved(t *testing.T) {
-	svc, repo, _ := setupTestService()
+	svc, repo, _, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 
@@ -696,7 +761,7 @@ func TestApprovePR_PartiallyApproved(t *testing.T) {
 }
 
 func TestGetQueue_ReturnsApprovedPRs(t *testing.T) {
-	svc, repo, budgetVal := setupTestService()
+	svc, repo, budgetVal, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 	budgetVal.available = true
@@ -726,7 +791,7 @@ func TestGetQueue_ReturnsApprovedPRs(t *testing.T) {
 }
 
 func TestSubmitPR_ProcurementPlanWarning(t *testing.T) {
-	svc, repo, budgetVal := setupTestService()
+	svc, repo, budgetVal, _ := setupTestService()
 	projectID, wbsID, costCodeID, _ := setupTestData(repo)
 	userID := uuid.New()
 	budgetVal.available = true
@@ -754,5 +819,288 @@ func TestSubmitPR_ProcurementPlanWarning(t *testing.T) {
 	}
 	if result.PlanLinkageWarning == "" {
 		t.Error("expected plan linkage warning message")
+	}
+}
+
+// --- BOQ Integration Tests ---
+
+func TestCreatePR_WithBOQSelection_Success(t *testing.T) {
+	svc, repo, _, boqProv := setupTestService()
+	projectID, wbsID, costCodeID, _ := setupTestData(repo)
+	userID := uuid.New()
+
+	// Set up BOQ lines in the mock provider
+	boqLineID := uuid.New()
+	boqProv.lines[boqLineID] = &BOQLineInfo{
+		ID:                boqLineID,
+		ProjectID:         projectID,
+		WbsID:             wbsID,
+		Quantity:          100,
+		UnitPrice:         50000,
+		ProcuredQuantity:  20,
+		RemainingQuantity: 80,
+		Status:            "active",
+	}
+
+	input := CreatePRInput{
+		ProjectID:  projectID.String(),
+		WbsID:      wbsID.String(),
+		CostCodeID: costCodeID.String(),
+		Title:      "PR with BOQ Selection",
+		WbsItems: []BOQSelectionItem{
+			{
+				WbsID:     wbsID.String(),
+				BOQLineID: boqLineID.String(),
+				Quantity:  50,
+			},
+		},
+	}
+
+	pr, err := svc.CreatePR(context.Background(), userID, input)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if pr == nil {
+		t.Fatal("expected PR response, got nil")
+	}
+	if len(pr.BOQLines) != 1 {
+		t.Fatalf("expected 1 BOQ line record, got %d", len(pr.BOQLines))
+	}
+	if pr.BOQLines[0].Quantity != 50 {
+		t.Errorf("expected BOQ quantity 50, got %.4f", pr.BOQLines[0].Quantity)
+	}
+	if pr.BOQLines[0].UnitPrice != 50000 {
+		t.Errorf("expected unit price 50000, got %.2f", pr.BOQLines[0].UnitPrice)
+	}
+	expectedTotal := 50.0 * 50000.0
+	if pr.BOQLines[0].Total != expectedTotal {
+		t.Errorf("expected total %.2f, got %.2f", expectedTotal, pr.BOQLines[0].Total)
+	}
+	if pr.EstimatedValue != expectedTotal {
+		t.Errorf("expected estimated value %.2f, got %.2f", expectedTotal, pr.EstimatedValue)
+	}
+}
+
+func TestCreatePR_BOQQuantityExceedsRemaining(t *testing.T) {
+	svc, repo, _, boqProv := setupTestService()
+	projectID, wbsID, costCodeID, _ := setupTestData(repo)
+	userID := uuid.New()
+
+	// Set up BOQ line with limited remaining quantity
+	boqLineID := uuid.New()
+	boqProv.lines[boqLineID] = &BOQLineInfo{
+		ID:                boqLineID,
+		ProjectID:         projectID,
+		WbsID:             wbsID,
+		Quantity:          100,
+		UnitPrice:         50000,
+		ProcuredQuantity:  90,
+		RemainingQuantity: 10,
+		Status:            "active",
+	}
+
+	input := CreatePRInput{
+		ProjectID:  projectID.String(),
+		WbsID:      wbsID.String(),
+		CostCodeID: costCodeID.String(),
+		Title:      "PR exceeding BOQ quantity",
+		WbsItems: []BOQSelectionItem{
+			{
+				WbsID:     wbsID.String(),
+				BOQLineID: boqLineID.String(),
+				Quantity:  20, // exceeds remaining of 10
+			},
+		},
+	}
+
+	_, err := svc.CreatePR(context.Background(), userID, input)
+	if !errors.Is(err, ErrBOQQuantityExceeded) {
+		t.Errorf("expected ErrBOQQuantityExceeded, got: %v", err)
+	}
+}
+
+func TestCreatePR_BOQLineNotFound(t *testing.T) {
+	svc, repo, _, _ := setupTestService()
+	projectID, wbsID, costCodeID, _ := setupTestData(repo)
+	userID := uuid.New()
+
+	input := CreatePRInput{
+		ProjectID:  projectID.String(),
+		WbsID:      wbsID.String(),
+		CostCodeID: costCodeID.String(),
+		Title:      "PR with non-existent BOQ line",
+		WbsItems: []BOQSelectionItem{
+			{
+				WbsID:     wbsID.String(),
+				BOQLineID: uuid.New().String(), // non-existent
+				Quantity:  10,
+			},
+		},
+	}
+
+	_, err := svc.CreatePR(context.Background(), userID, input)
+	if !errors.Is(err, ErrBOQLineNotFound) {
+		t.Errorf("expected ErrBOQLineNotFound, got: %v", err)
+	}
+}
+
+func TestCreatePR_BOQLineWrongProject(t *testing.T) {
+	svc, repo, _, boqProv := setupTestService()
+	projectID, wbsID, costCodeID, _ := setupTestData(repo)
+	userID := uuid.New()
+
+	// BOQ line belongs to a different project
+	boqLineID := uuid.New()
+	boqProv.lines[boqLineID] = &BOQLineInfo{
+		ID:                boqLineID,
+		ProjectID:         uuid.New(), // different project
+		WbsID:             wbsID,
+		Quantity:          100,
+		UnitPrice:         50000,
+		ProcuredQuantity:  0,
+		RemainingQuantity: 100,
+		Status:            "active",
+	}
+
+	input := CreatePRInput{
+		ProjectID:  projectID.String(),
+		WbsID:      wbsID.String(),
+		CostCodeID: costCodeID.String(),
+		Title:      "PR with BOQ from wrong project",
+		WbsItems: []BOQSelectionItem{
+			{
+				WbsID:     wbsID.String(),
+				BOQLineID: boqLineID.String(),
+				Quantity:  10,
+			},
+		},
+	}
+
+	_, err := svc.CreatePR(context.Background(), userID, input)
+	if !errors.Is(err, ErrBOQLineNotFound) {
+		t.Errorf("expected ErrBOQLineNotFound, got: %v", err)
+	}
+}
+
+func TestApprovePR_UpdatesBOQProcuredQuantity(t *testing.T) {
+	svc, repo, budgetVal, boqProv := setupTestService()
+	projectID, wbsID, costCodeID, _ := setupTestData(repo)
+	userID := uuid.New()
+	budgetVal.available = true
+
+	// Set up BOQ line
+	boqLineID := uuid.New()
+	boqProv.lines[boqLineID] = &BOQLineInfo{
+		ID:                boqLineID,
+		ProjectID:         projectID,
+		WbsID:             wbsID,
+		Quantity:          100,
+		UnitPrice:         50000,
+		ProcuredQuantity:  20,
+		RemainingQuantity: 80,
+		Status:            "active",
+	}
+
+	// Create PR with BOQ selection
+	pr, err := svc.CreatePR(context.Background(), userID, CreatePRInput{
+		ProjectID:  projectID.String(),
+		WbsID:      wbsID.String(),
+		CostCodeID: costCodeID.String(),
+		Title:      "PR to approve",
+		WbsItems: []BOQSelectionItem{
+			{
+				WbsID:     wbsID.String(),
+				BOQLineID: boqLineID.String(),
+				Quantity:  30,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("failed to create PR: %v", err)
+	}
+
+	// Add a line item for submission
+	svc.AddLineItems(context.Background(), pr.ID, AddLineItemsInput{
+		Items: []LineItemInput{
+			{Description: "Item", Quantity: 30, Unit: "pcs", EstimatedUnitPrice: 50000},
+		},
+	})
+
+	// Submit and approve
+	_, err = svc.SubmitPR(context.Background(), pr.ID, userID)
+	if err != nil {
+		t.Fatalf("failed to submit PR: %v", err)
+	}
+
+	_, err = svc.ApprovePR(context.Background(), pr.ID)
+	if err != nil {
+		t.Fatalf("failed to approve PR: %v", err)
+	}
+
+	// Verify BOQ procured quantity was updated
+	expectedProcured := 20.0 + 30.0 // previous 20 + new 30
+	actualProcured, ok := boqProv.updatedProcured[boqLineID]
+	if !ok {
+		t.Fatal("expected BOQ procured quantity to be updated")
+	}
+	if actualProcured != expectedProcured {
+		t.Errorf("expected procured quantity %.4f, got %.4f", expectedProcured, actualProcured)
+	}
+}
+
+func TestCreatePR_MultipleBOQLines(t *testing.T) {
+	svc, repo, _, boqProv := setupTestService()
+	projectID, wbsID, costCodeID, _ := setupTestData(repo)
+	userID := uuid.New()
+
+	// Set up multiple BOQ lines
+	boqLine1 := uuid.New()
+	boqLine2 := uuid.New()
+	boqProv.lines[boqLine1] = &BOQLineInfo{
+		ID:                boqLine1,
+		ProjectID:         projectID,
+		WbsID:             wbsID,
+		Quantity:          200,
+		UnitPrice:         75000,
+		ProcuredQuantity:  0,
+		RemainingQuantity: 200,
+		Status:            "active",
+	}
+	boqProv.lines[boqLine2] = &BOQLineInfo{
+		ID:                boqLine2,
+		ProjectID:         projectID,
+		WbsID:             wbsID,
+		Quantity:          500,
+		UnitPrice:         15000,
+		ProcuredQuantity:  100,
+		RemainingQuantity: 400,
+		Status:            "active",
+	}
+
+	input := CreatePRInput{
+		ProjectID:  projectID.String(),
+		WbsID:      wbsID.String(),
+		CostCodeID: costCodeID.String(),
+		Title:      "PR with multiple BOQ lines",
+		WbsItems: []BOQSelectionItem{
+			{WbsID: wbsID.String(), BOQLineID: boqLine1.String(), Quantity: 100},
+			{WbsID: wbsID.String(), BOQLineID: boqLine2.String(), Quantity: 200},
+		},
+	}
+
+	pr, err := svc.CreatePR(context.Background(), userID, input)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if len(pr.BOQLines) != 2 {
+		t.Fatalf("expected 2 BOQ line records, got %d", len(pr.BOQLines))
+	}
+
+	// Verify estimated value = sum of all BOQ selections
+	expectedValue := (100.0 * 75000.0) + (200.0 * 15000.0) // 7,500,000 + 3,000,000 = 10,500,000
+	if pr.EstimatedValue != expectedValue {
+		t.Errorf("expected estimated value %.2f, got %.2f", expectedValue, pr.EstimatedValue)
 	}
 }

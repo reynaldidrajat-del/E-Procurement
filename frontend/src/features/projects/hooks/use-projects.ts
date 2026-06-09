@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
+import { apiClient, normalizeApiArray } from '@/lib/api';
 import type { ApiResponse, PaginatedResponse, ListQueryParams } from '@/types';
 import type {
   Project,
@@ -18,7 +18,10 @@ export function useProjects(params?: ListQueryParams) {
       const response = await apiClient.get<PaginatedResponse<Project>>('/projects', {
         params,
       });
-      return response.data;
+      return {
+        ...response.data,
+        data: normalizeApiArray(response.data.data),
+      };
     },
   });
 }

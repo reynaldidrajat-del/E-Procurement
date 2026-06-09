@@ -1,10 +1,12 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/providers/auth-provider';
 import { getDefaultAuthenticatedPath } from '@/lib/auth/redirect';
 import { LoginForm } from '../components/login-form';
 
 export function LoginPage() {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
+  const successMessage = (location.state as { message?: string } | null)?.message;
 
   if (isLoading) {
     return (
@@ -29,7 +31,18 @@ export function LoginPage() {
         </div>
 
         <div className="rounded-lg bg-white p-8 shadow-md">
+          {successMessage && (
+            <div className="mb-4 rounded-md bg-green-50 p-3 text-sm text-green-700" role="status">
+              {successMessage}
+            </div>
+          )}
           <LoginForm />
+          <p className="mt-4 text-center text-sm text-secondary-500">
+            Want to become a vendor?{' '}
+            <Link to="/vendor-portal/register" className="font-medium text-primary-600 hover:text-primary-500">
+              Register here
+            </Link>
+          </p>
         </div>
       </div>
     </div>

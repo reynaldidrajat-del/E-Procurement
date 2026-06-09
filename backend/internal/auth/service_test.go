@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ type mockRepository struct {
 	failedAttempts map[uuid.UUID]int32
 	lockedUntil    map[uuid.UUID]time.Time
 	roles          map[uuid.UUID][]db.Role
+	lastSessionTTL time.Duration
 }
 
 func newMockRepo() *mockRepository {
@@ -106,6 +108,7 @@ func (m *mockRepository) GetUserByAPIKey(ctx context.Context, apiKey string) (db
 
 func (m *mockRepository) StoreSession(ctx context.Context, sessionID string, userID uuid.UUID, ttl time.Duration) error {
 	m.sessions[sessionID] = userID.String()
+	m.lastSessionTTL = ttl
 	return nil
 }
 
@@ -123,6 +126,10 @@ func (m *mockRepository) DeleteSession(ctx context.Context, sessionID string) er
 }
 
 func (m *mockRepository) RefreshSession(ctx context.Context, sessionID string, ttl time.Duration) error {
+	if _, ok := m.sessions[sessionID]; !ok {
+		return fmt.Errorf("session not found")
+	}
+	m.lastSessionTTL = ttl
 	return nil
 }
 
@@ -213,6 +220,9 @@ func TestLogin_Success(t *testing.T) {
 	}
 	if result.ExpiresIn != 900 {
 		t.Errorf("expected expires_in 900, got %d", result.ExpiresIn)
+	}
+	if repo.lastSessionTTL != 2*time.Hour {
+		t.Errorf("expected session TTL 2h, got %v", repo.lastSessionTTL)
 	}
 
 	// Verify login history was recorded
@@ -449,6 +459,46 @@ func TestRefreshToken_InvalidToken(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("expected error for invalid refresh token")
+	}
+}
+
+func TestRefreshToken_ExpiredSession(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewService(repo, testJWTConfig())
+
+	userID := uuid.New()
+	password := "SecurePass123!"
+	repo.users["test@example.com"] = db.User{
+		ID:           userID,
+		Email:        "test@example.com",
+		PasswordHash: hashPassword(password),
+		FirstName:    "Test",
+		LastName:     "User",
+		UserType:     "internal",
+		Status:       "active",
+		MfaEnabled:   false,
+	}
+
+	loginResult, err := svc.Login(context.Background(), LoginRequest{
+		Email:    "test@example.com",
+		Password: password,
+	}, "127.0.0.1", "TestAgent/1.0")
+	if err != nil {
+		t.Fatalf("login failed: %v", err)
+	}
+
+	for sessionID := range repo.sessions {
+		delete(repo.sessions, sessionID)
+	}
+
+	_, err = svc.RefreshToken(context.Background(), RefreshRequest{
+		RefreshToken: loginResult.RefreshToken,
+	})
+	if err == nil {
+		t.Fatal("expected error for expired session")
+	}
+	if !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound, got %v", err)
 	}
 }
 

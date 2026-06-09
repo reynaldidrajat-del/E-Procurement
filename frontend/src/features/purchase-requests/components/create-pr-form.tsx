@@ -18,16 +18,253 @@ import { useProjects } from '@/features/projects/hooks/use-projects';
 import { useWBSTree } from '@/features/projects/hooks/use-wbs';
 import { useCostCodes } from '@/features/projects/hooks/use-cost-codes';
 import { useBudgetSummary } from '@/features/projects/hooks/use-budgets';
+import { PRBOQSelector, type PRBOQSelection } from '@/features/projects/components/pr-boq-selector';
+import { useBOQAvailableForPR } from '@/features/projects/hooks/use-boq-lines';
+import type { WBSNode } from '@/features/projects/types';
 import { getApiErrorMessage } from '@/lib/api';
 import { LineItemForm } from './line-item-form';
+import type { PRAddendumRequest, PRAddendumType } from '../types';
 
 interface CreatePRFormProps {
   onSuccess: (prId: string) => void;
   onCancel: () => void;
 }
 
+interface AddendumDraft {
+  id: string;
+  type: PRAddendumType;
+  wbsId: string;
+  boqLineId: string;
+  itemDescription: string;
+  originalQuantity: string;
+  adjustedQuantity: string;
+  originalUnitPrice: string;
+  adjustedUnitPrice: string;
+  reason: string;
+}
+
+const currencyFormatter = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0,
+});
+
+function formatCurrency(value: number): string {
+  return currencyFormatter.format(value);
+}
+
+function createAddendumDraft(type: PRAddendumType, wbsId = ''): AddendumDraft {
+  const id =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `addendum-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+  return {
+    id,
+    type,
+    wbsId,
+    boqLineId: '',
+    itemDescription: '',
+    originalQuantity: '',
+    adjustedQuantity: '',
+    originalUnitPrice: '',
+    adjustedUnitPrice: '',
+    reason: '',
+  };
+}
+
+function toOptionalNumber(value: string): number | undefined {
+  if (value.trim() === '') {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function toRequiredNumber(value: string): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function flattenWBSTree(nodes: WBSNode[]): WBSNode[] {
+  return nodes.flatMap((node) => [
+    node,
+    ...flattenWBSTree(node.children ?? []),
+  ]);
+}
+
+interface AddendumLineEditorProps {
+  item: AddendumDraft;
+  index: number;
+  projectId: string;
+  wbsOptions: Array<{ value: string; label: string }>;
+  onUpdate: (id: string, updates: Partial<AddendumDraft>) => void;
+  onRemove: (id: string) => void;
+}
+
+function AddendumLineEditor({
+  item,
+  index,
+  projectId,
+  wbsOptions,
+  onUpdate,
+  onRemove,
+}: AddendumLineEditorProps) {
+  const { data: availableBOQLines = [], isLoading } = useBOQAvailableForPR(projectId, item.wbsId);
+  const inputIdPrefix = `addendum-${item.id}`;
+  const adjustedQuantity = toRequiredNumber(item.adjustedQuantity);
+  const adjustedUnitPrice = toRequiredNumber(item.adjustedUnitPrice);
+  const lineValue = adjustedQuantity * adjustedUnitPrice;
+  const signedValue = item.type === 'reduction' ? -lineValue : lineValue;
+
+  const handleBOQLineChange = (boqLineId: string) => {
+    if (!boqLineId) {
+      onUpdate(item.id, { boqLineId: '' });
+      return;
+    }
+
+    const line = availableBOQLines.find((candidate) => candidate.id === boqLineId);
+    if (!line) {
+      onUpdate(item.id, { boqLineId });
+      return;
+    }
+
+    onUpdate(item.id, {
+      boqLineId,
+      itemDescription: line.itemDescription,
+      originalQuantity: String(line.remainingQuantity),
+      originalUnitPrice: String(line.unitPrice),
+      adjustedUnitPrice: item.adjustedUnitPrice || String(line.unitPrice),
+    });
+  };
+
+  return (
+    <div className="rounded-md border border-secondary-200 p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-sm font-semibold text-secondary-900">
+          Addendum Line {index + 1}
+        </div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => onRemove(item.id)}>
+          Remove
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
+        <Select
+          id={`${inputIdPrefix}-type`}
+          label="Type"
+          value={item.type}
+          options={[
+            { value: 'addition', label: 'Addition' },
+            { value: 'reduction', label: 'Reduction' },
+          ]}
+          onChange={(event) => onUpdate(item.id, { type: event.target.value as PRAddendumType })}
+        />
+        <Select
+          id={`${inputIdPrefix}-reference-wbs`}
+          label="Reference WBS"
+          value={item.wbsId}
+          options={[{ value: '', label: 'No BOQ reference' }, ...wbsOptions]}
+          onChange={(event) =>
+            onUpdate(item.id, {
+              wbsId: event.target.value,
+              boqLineId: '',
+              originalQuantity: '',
+              originalUnitPrice: '',
+            })
+          }
+        />
+        <div className="lg:col-span-2">
+          <Select
+            id={`${inputIdPrefix}-reference-boq-line`}
+            label="Reference BOQ Line"
+            value={item.boqLineId}
+            disabled={!item.wbsId || isLoading}
+            options={[
+              {
+                value: '',
+                label: item.wbsId ? 'Manual addendum item' : 'Select WBS first',
+              },
+              ...availableBOQLines.map((line) => ({
+                value: line.id,
+                label: `${line.itemDescription} - ${line.remainingQuantity} ${line.unit} available`,
+              })),
+            ]}
+            helperText={item.boqLineId ? 'Original quantity and unit price are copied from BOQ availability.' : undefined}
+            onChange={(event) => handleBOQLineChange(event.target.value)}
+          />
+        </div>
+        <div className="lg:col-span-4">
+          <Input
+            id={`${inputIdPrefix}-item-description`}
+            label="Item Description"
+            value={item.itemDescription}
+            onChange={(event) => onUpdate(item.id, { itemDescription: event.target.value })}
+          />
+        </div>
+        <Input
+          id={`${inputIdPrefix}-original-quantity`}
+          label="Original Quantity"
+          type="number"
+          min="0"
+          step="0.0001"
+          value={item.originalQuantity}
+          onChange={(event) => onUpdate(item.id, { originalQuantity: event.target.value })}
+        />
+        <Input
+          id={`${inputIdPrefix}-original-unit-price`}
+          label="Original Unit Price"
+          type="number"
+          min="0"
+          step="0.01"
+          value={item.originalUnitPrice}
+          onChange={(event) => onUpdate(item.id, { originalUnitPrice: event.target.value })}
+        />
+        <Input
+          id={`${inputIdPrefix}-adjusted-quantity`}
+          label="Adjusted Quantity"
+          type="number"
+          min="0.0001"
+          step="0.0001"
+          value={item.adjustedQuantity}
+          onChange={(event) => onUpdate(item.id, { adjustedQuantity: event.target.value })}
+        />
+        <Input
+          id={`${inputIdPrefix}-adjusted-unit-price`}
+          label="Adjusted Unit Price"
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={item.adjustedUnitPrice}
+          onChange={(event) => onUpdate(item.id, { adjustedUnitPrice: event.target.value })}
+          helperText={lineValue > 0 ? formatCurrency(signedValue) : undefined}
+        />
+      </div>
+
+      <div className="mt-4">
+        <label
+          htmlFor={`${inputIdPrefix}-reason`}
+          className="mb-1 block text-sm font-medium text-secondary-700"
+        >
+          Reason
+        </label>
+        <textarea
+          id={`${inputIdPrefix}-reason`}
+          className="w-full rounded-md border border-secondary-300 px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          rows={3}
+          value={item.reason}
+          onChange={(event) => onUpdate(item.id, { reason: event.target.value })}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
   const [createdPrId, setCreatedPrId] = useState<string | undefined>(undefined);
+  const [boqSelectionWbsId, setBOQSelectionWbsId] = useState('');
+  const [boqSelectionsByWbs, setBOQSelectionsByWbs] = useState<Record<string, PRBOQSelection[]>>({});
+  const [addendumItems, setAddendumItems] = useState<AddendumDraft[]>([]);
   const createPR = useCreatePR();
   const { data: projectsData } = useProjects({ pageSize: 100 });
   const { data: createdPR } = usePurchaseRequest(createdPrId ?? '');
@@ -74,7 +311,7 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
       .map((line) => line.costCodeId),
   );
 
-  const wbsOptions = (wbsTree ?? [])
+  const wbsOptions = flattenWBSTree(wbsTree ?? [])
     .filter((w) => budgetWbsIds.has(w.id))
     .map((w) => ({
       value: w.id,
@@ -94,6 +331,54 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
   const wbsField = register('wbsId');
   const costCodeField = register('costCodeId');
 
+  const resetBOQSelections = () => {
+    setBOQSelectionWbsId('');
+    setBOQSelectionsByWbs({});
+  };
+
+  const resetAddendums = () => {
+    setAddendumItems([]);
+  };
+
+  const updateAddendum = (id: string, updates: Partial<AddendumDraft>) => {
+    setAddendumItems((current) =>
+      current.map((item) => (item.id === id ? { ...item, ...updates } : item)),
+    );
+  };
+
+  const removeAddendum = (id: string) => {
+    setAddendumItems((current) => current.filter((item) => item.id !== id));
+  };
+
+  const normalizedAddendumItems: PRAddendumRequest[] = addendumItems
+    .filter((item) => {
+      return (
+        item.itemDescription.trim() !== '' ||
+        item.reason.trim() !== '' ||
+        item.adjustedQuantity.trim() !== '' ||
+        item.adjustedUnitPrice.trim() !== ''
+      );
+    })
+    .map((item) => ({
+      type: item.type,
+      boqLineId: item.boqLineId || undefined,
+      itemDescription: item.itemDescription.trim(),
+      originalQuantity: toOptionalNumber(item.originalQuantity),
+      adjustedQuantity: toRequiredNumber(item.adjustedQuantity),
+      originalUnitPrice: toOptionalNumber(item.originalUnitPrice),
+      adjustedUnitPrice: toRequiredNumber(item.adjustedUnitPrice),
+      reason: item.reason.trim(),
+    }));
+
+  const addendumTotal = normalizedAddendumItems.reduce((sum, item) => {
+    const value = item.adjustedQuantity * item.adjustedUnitPrice;
+    return item.type === 'reduction' ? sum - value : sum + value;
+  }, 0);
+
+  const boqSelections = Object.values(boqSelectionsByWbs).flat();
+  const boqTotal = boqSelections.reduce((sum, selection) => sum + selection.totalPrice, 0);
+  const activeBOQWbsId = boqSelectionWbsId || selectedWbsId;
+
   const onSubmit = (data: CreatePRFormValues) => {
     createPR.mutate(
       {
@@ -104,6 +389,12 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
         description: data.description,
         priority: data.priority,
         requiredDate: data.requiredDate,
+        wbsItems: boqSelections.map((selection) => ({
+          wbsId: selection.wbsId,
+          boqLineId: selection.boqLineId,
+          quantity: selection.quantity,
+        })),
+        addendumItems: normalizedAddendumItems,
       },
       {
         onSuccess: (pr) => setCreatedPrId(pr.id),
@@ -113,7 +404,10 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
 
   if (createdPrId) {
     const lineItems = createdLineItems ?? [];
-    const canRequestApproval = lineItems.length > 0;
+    const createdBOQLines = createdPR?.boqLines ?? [];
+    const createdAddendumLines = createdPR?.addendumLines ?? [];
+    const canRequestApproval =
+      lineItems.length > 0 || createdBOQLines.length > 0 || createdAddendumLines.length > 0;
 
     return (
       <div className="space-y-5">
@@ -155,6 +449,30 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
             <dd className="capitalize">{createdPR?.priority ?? '-'}</dd>
           </dl>
         </DocumentSection>
+
+        {createdBOQLines.length > 0 && (
+          <DocumentSection
+            title="BOQ Selections"
+            description="Selected BOQ quantities are linked to this draft and count toward approval budget validation."
+          >
+            <div className="rounded-md border border-secondary-200 bg-secondary-50 p-4 text-sm text-secondary-700">
+              {createdBOQLines.length} BOQ line{createdBOQLines.length !== 1 ? 's' : ''} selected,
+              total {formatCurrency(createdBOQLines.reduce((sum, line) => sum + line.total, 0))}.
+            </div>
+          </DocumentSection>
+        )}
+
+        {createdAddendumLines.length > 0 && (
+          <DocumentSection
+            title="PR Addendum"
+            description="Addendum additions and reductions are stored with this draft and included in estimated value."
+          >
+            <div className="rounded-md border border-secondary-200 bg-secondary-50 p-4 text-sm text-secondary-700">
+              {createdAddendumLines.length} addendum line{createdAddendumLines.length !== 1 ? 's' : ''},
+              net impact {formatCurrency(createdAddendumLines.reduce((sum, line) => sum + line.adjustedValue, 0))}.
+            </div>
+          </DocumentSection>
+        )}
 
         <DocumentSection
           title="Product Lines"
@@ -246,6 +564,8 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
               void projectField.onChange(event);
               setValue('wbsId', '', { shouldDirty: true, shouldValidate: true });
               setValue('costCodeId', '', { shouldDirty: true, shouldValidate: true });
+              resetBOQSelections();
+              resetAddendums();
             }}
           />
 
@@ -266,6 +586,9 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
             onChange={(event) => {
               void wbsField.onChange(event);
               setValue('costCodeId', '', { shouldDirty: true, shouldValidate: true });
+              resetBOQSelections();
+              setBOQSelectionWbsId(event.target.value);
+              resetAddendums();
             }}
           />
 
@@ -318,6 +641,108 @@ export function CreatePRForm({ onSuccess, onCancel }: CreatePRFormProps) {
             <p className="mt-1 text-sm text-red-600">{errors.description.message}</p>
           )}
         </div>
+      </DocumentSection>
+
+      {selectedProjectId && selectedWbsId && (
+        <DocumentSection
+          title="BOQ Selections"
+          description="Select available BOQ quantities when the request is sourced from project BOQ."
+        >
+          <div className="mb-4 max-w-xl">
+            <Select
+              label="BOQ WBS"
+              value={activeBOQWbsId}
+              options={wbsOptions.map((wbs) => ({
+                value: wbs.value,
+                label: wbs.label,
+              }))}
+              onChange={(event) => setBOQSelectionWbsId(event.target.value)}
+            />
+          </div>
+
+          {activeBOQWbsId && (
+            <PRBOQSelector
+              projectId={selectedProjectId}
+              wbsId={activeBOQWbsId}
+              onSelectionChange={(selections) => {
+                setBOQSelectionsByWbs((current) => {
+                  const next = { ...current };
+                  if (selections.length === 0) {
+                    delete next[activeBOQWbsId];
+                  } else {
+                    next[activeBOQWbsId] = selections;
+                  }
+                  return next;
+                });
+              }}
+            />
+          )}
+
+          {boqTotal > 0 && (
+            <div className="mt-3 rounded-md border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-800">
+              {boqSelections.length} BOQ item{boqSelections.length !== 1 ? 's' : ''} selected for{' '}
+              {formatCurrency(boqTotal)} across {Object.keys(boqSelectionsByWbs).length} WBS.
+            </div>
+          )}
+        </DocumentSection>
+      )}
+
+      <DocumentSection
+        title="PR Addendum"
+        description="Record material or cost additions and reductions that adjust the PR before approval."
+      >
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setAddendumItems((current) => [
+                ...current,
+                createAddendumDraft('addition', activeBOQWbsId),
+              ])
+            }
+          >
+            Add Addition
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setAddendumItems((current) => [
+                ...current,
+                createAddendumDraft('reduction', activeBOQWbsId),
+              ])
+            }
+          >
+            Add Reduction
+          </Button>
+        </div>
+
+        {addendumItems.length === 0 ? (
+          <div className="rounded-md border border-dashed border-secondary-300 bg-secondary-50 p-4 text-sm text-secondary-600">
+            No addendum lines for this PR.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {addendumItems.map((item, index) => (
+              <AddendumLineEditor
+                key={item.id}
+                item={item}
+                index={index}
+                projectId={selectedProjectId}
+                wbsOptions={wbsOptions}
+                onUpdate={updateAddendum}
+                onRemove={removeAddendum}
+              />
+            ))}
+
+            <div className="rounded-md border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-800">
+              Net addendum impact: {formatCurrency(addendumTotal)}
+            </div>
+          </div>
+        )}
       </DocumentSection>
 
       <DocumentSection

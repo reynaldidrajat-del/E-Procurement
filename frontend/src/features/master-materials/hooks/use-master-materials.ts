@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
+import { apiClient, normalizeApiArray } from '@/lib/api';
 import type { ApiResponse, PaginatedResponse } from '@/types';
 import type {
   MasterMaterial,
@@ -10,6 +10,10 @@ import type {
 
 const MASTER_MATERIALS_QUERY_KEY = 'master-materials';
 const MASTER_MATERIALS_STATS_QUERY_KEY = 'master-materials-stats';
+
+type MasterMaterialsResponse = Omit<PaginatedResponse<MasterMaterial>, 'data'> & {
+  data: MasterMaterial[] | null;
+};
 
 function toPayload(data: SaveMasterMaterialRequest) {
   return {
@@ -42,11 +46,14 @@ export function useMasterMaterials(params?: MasterMaterialListParams) {
   return useQuery({
     queryKey: [MASTER_MATERIALS_QUERY_KEY, params],
     queryFn: async () => {
-      const response = await apiClient.get<PaginatedResponse<MasterMaterial>>(
+      const response = await apiClient.get<MasterMaterialsResponse>(
         '/master/materials',
         { params: toQueryParams(params) },
       );
-      return response.data;
+      return {
+        ...response.data,
+        data: normalizeApiArray(response.data.data),
+      };
     },
   });
 }

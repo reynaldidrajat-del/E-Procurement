@@ -1,9 +1,11 @@
 import { expect, type Route, test } from '@playwright/test';
 
 const projectId = '11111111-1111-1111-1111-111111111111';
+const projectWithoutWbsId = '12121212-1212-1212-1212-121212121212';
 const wbsId = '22222222-2222-2222-2222-222222222222';
 const costCodeId = '33333333-3333-3333-3333-333333333333';
 const budgetLineId = '44444444-4444-4444-4444-444444444444';
+const masterMaterialId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 const intakeId = '77777777-7777-7777-7777-777777777777';
 const prId = '99999999-9999-9999-9999-999999999999';
 const rfqId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -97,6 +99,41 @@ test('guided intake policy check and save flow works with mocked API', async ({ 
   await expect(page.getByText(/Intake request saved/)).toBeVisible();
 });
 
+test('project detail handles empty WBS tree and missing budget without crashing', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.goto(`/projects/${projectWithoutWbsId}`);
+
+  await expect(page.getByRole('heading', { name: 'Empty WBS Project', exact: false }).first()).toBeVisible();
+  await expect(page.getByText('Something went wrong')).toHaveCount(0);
+  await expect(page.getByText('Project budget has not been created yet')).toBeVisible();
+  await page.getByRole('button', { name: 'WBS', exact: true }).click();
+  await expect(page.getByText('No WBS nodes yet. Create a root WBS node to get started.')).toBeVisible();
+  await expect(page.getByText('Create WBS nodes first to manage BOQ lines.')).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test('add BOQ line uses master material data', async ({ page }) => {
+  await page.goto(`/projects/${projectId}`);
+
+  await expect(page.getByRole('heading', { name: 'Tower A Development', exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'WBS', exact: true }).click();
+  await page.getByRole('button', { name: 'Add BOQ Line', exact: true }).click();
+
+  await page.getByLabel('Master Material', { exact: true }).selectOption(masterMaterialId);
+
+  await expect(page.getByLabel('Item Description')).toHaveValue('Ready-mix concrete K-350');
+  await expect(page.getByLabel('Unit', { exact: true })).toHaveValue('m3');
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('material');
+  await page.getByLabel('Quantity').fill('12');
+  await page.getByLabel('Unit Price (IDR)').fill('900000');
+  await page.getByRole('button', { name: 'Add Line' }).click();
+  await expect(page.getByRole('heading', { name: 'Add BOQ Line' })).toHaveCount(0);
+});
+
 test('guided intake converts submitted request to purchase request with mocked API', async ({ page }) => {
   await page.goto('/intake');
 
@@ -137,6 +174,42 @@ async function mockApiRoute(route: Route) {
     ]);
   }
 
+  if (path === `/projects/${projectId}`) {
+    return fulfill(route, {
+      id: projectId,
+      project_code: 'PRJ-001',
+      name: 'Tower A Development',
+      location: 'Jakarta',
+      start_date: '2026-01-10',
+      end_date: '2026-12-20',
+      status: 'active',
+      created_by: fakeUser.id,
+      total_budget: 100_000_000,
+      contingency_percentage: 5,
+      currency: 'IDR',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+  }
+
+  if (path === `/projects/${projectWithoutWbsId}`) {
+    return fulfill(route, {
+      id: projectWithoutWbsId,
+      project_code: 'PRJ-EMPTY',
+      name: 'Empty WBS Project',
+      location: 'Jakarta',
+      start_date: '2026-01-10',
+      end_date: '2026-12-20',
+      status: 'active',
+      created_by: fakeUser.id,
+      total_budget: 0,
+      contingency_percentage: 0,
+      currency: 'IDR',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+  }
+
   if (path === `/projects/${projectId}/wbs`) {
     return fulfill(route, [
       {
@@ -151,6 +224,10 @@ async function mockApiRoute(route: Route) {
     ]);
   }
 
+  if (path === `/projects/${projectWithoutWbsId}/wbs`) {
+    return fulfill(route, null);
+  }
+
   if (path === `/projects/${projectId}/cost-codes`) {
     return fulfill(route, [
       {
@@ -162,6 +239,101 @@ async function mockApiRoute(route: Route) {
         created_at: new Date().toISOString(),
       },
     ]);
+  }
+
+  if (path === `/projects/${projectId}/budget`) {
+    return fulfill(route, {
+      id: 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+      project_id: projectId,
+      total_amount: 100_000_000,
+      currency: 'IDR',
+      version: 1,
+      status: 'active',
+      remaining_budget: 90_000_000,
+      total_wbs_allocated: 10_000_000,
+      committed_amount: 10_000_000,
+      spent_amount: 0,
+      pending_pr_amount: 0,
+      is_overbudget: false,
+      overbudget_amount: 0,
+      created_by: fakeUser.id,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+  }
+
+  if (path === `/projects/${projectId}/wbs/${wbsId}/boq`) {
+    return fulfill(route, {
+      wbs_id: wbsId,
+      total_boq_value: 0,
+      allocated_budget: 100_000_000,
+      budget_utilization_percent: 0,
+      is_over_budget: false,
+      over_budget_amount: 0,
+      lines: [],
+    });
+  }
+
+  if (path === `/projects/${projectId}/wbs/${wbsId}/boq/lines` && request.method() === 'POST') {
+    const body = JSON.parse(request.postData() ?? '{}') as { master_material_id?: string };
+    if (body.master_material_id !== masterMaterialId) {
+      return fulfill(route, { message: 'master_material_id is required' }, 400);
+    }
+
+    return fulfill(
+      route,
+      {
+        id: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
+        project_id: projectId,
+        wbs_id: wbsId,
+        master_material_id: masterMaterialId,
+        item_description: 'Ready-mix concrete K-350',
+        category: 'material',
+        quantity: 12,
+        unit: 'm3',
+        unit_price: 900_000,
+        total_price: 10_800_000,
+        procured_quantity: 0,
+        remaining_quantity: 12,
+        status: 'active',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      201,
+    );
+  }
+
+  if (path === `/projects/${projectWithoutWbsId}/budget`) {
+    return fulfill(route, { message: 'Project budget not found' }, 404);
+  }
+
+  if (
+    path === `/projects/${projectWithoutWbsId}/wbs/allocations` ||
+    path === `/projects/${projectWithoutWbsId}/budget/timeline`
+  ) {
+    return fulfill(route, { message: 'Project budget not found' }, 404);
+  }
+
+  if (path === `/projects/${projectWithoutWbsId}/budgets/summary`) {
+    return fulfill(route, {
+      project_id: projectWithoutWbsId,
+      total_original_budget: 0,
+      total_approved_budget: 0,
+      total_revised_budget: 0,
+      total_committed_cost: 0,
+      total_actual_cost: 0,
+      total_forecast_final_cost: 0,
+      total_available_budget: 0,
+      total_forecast_variance: 0,
+      total_contingency_budget: 0,
+      total_unbudgeted_exposure: 0,
+      budget_utilization: 0,
+      contingency_reserve_ratio: 0,
+      line_count: 0,
+      locked_count: 0,
+      unbudgeted_count: 0,
+      lines: null,
+    });
   }
 
   if (path === `/projects/${projectId}/budgets/summary`) {
@@ -349,6 +521,27 @@ async function mockApiRoute(route: Route) {
         { category: 'MEP', count: 1 },
       ],
     });
+  }
+
+  if (path === '/master/materials') {
+    return fulfillList(route, [
+      {
+        id: masterMaterialId,
+        material_code: 'MAT-STR-003',
+        category: 'Structure',
+        subcategory: 'Concrete',
+        material_name: 'Ready-mix concrete K-350',
+        specification: 'High-strength ready-mix concrete for primary structural members',
+        unit: 'm3',
+        default_procurement_route: 'competitive_rfq',
+        lead_time_days: 5,
+        criticality: 'critical',
+        is_active: true,
+        notes: 'Common high-rise structural concrete.',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]);
   }
 
   if (path.startsWith('/reports/project-control/')) {

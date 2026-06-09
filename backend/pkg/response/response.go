@@ -3,6 +3,7 @@ package response
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 )
 
 // Response represents a standard API response.
@@ -43,7 +44,7 @@ func JSON(w http.ResponseWriter, status int, payload interface{}) {
 func Success(w http.ResponseWriter, status int, data interface{}) {
 	JSON(w, status, Response{
 		Success: true,
-		Data:    data,
+		Data:    normalizeData(data),
 	})
 }
 
@@ -124,7 +125,20 @@ func InternalError(w http.ResponseWriter) {
 func Paginated(w http.ResponseWriter, data interface{}, meta Meta) {
 	JSON(w, http.StatusOK, Response{
 		Success: true,
-		Data:    data,
+		Data:    normalizeData(data),
 		Meta:    &meta,
 	})
+}
+
+func normalizeData(data interface{}) interface{} {
+	if data == nil {
+		return data
+	}
+
+	value := reflect.ValueOf(data)
+	if value.Kind() == reflect.Slice && value.IsNil() {
+		return reflect.MakeSlice(value.Type(), 0, 0).Interface()
+	}
+
+	return data
 }

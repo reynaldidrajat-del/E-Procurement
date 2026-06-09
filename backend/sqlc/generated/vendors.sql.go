@@ -7,6 +7,7 @@ package generated
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -561,6 +562,74 @@ func (q *Queries) ListVendorContacts(ctx context.Context, vendorID uuid.UUID) ([
 			&i.Phone,
 			&i.ContactType,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVendorDocumentDetails = `-- name: ListVendorDocumentDetails :many
+SELECT
+    vd.id,
+    vd.vendor_id,
+    vd.document_type,
+    vd.file_id,
+    vd.issue_date,
+    vd.expiry_date,
+    vd.verification_status,
+    vd.rejection_reason,
+    vd.verified_by,
+    vd.verified_at,
+    vd.created_at,
+    f.original_name
+FROM vendor_documents vd
+LEFT JOIN files f ON f.id = vd.file_id
+WHERE vd.vendor_id = $1
+ORDER BY vd.created_at
+`
+
+type ListVendorDocumentDetailsRow struct {
+	ID                 uuid.UUID          `json:"id"`
+	VendorID           uuid.UUID          `json:"vendor_id"`
+	DocumentType       string             `json:"document_type"`
+	FileID             uuid.UUID          `json:"file_id"`
+	IssueDate          pgtype.Date        `json:"issue_date"`
+	ExpiryDate         pgtype.Date        `json:"expiry_date"`
+	VerificationStatus string             `json:"verification_status"`
+	RejectionReason    pgtype.Text        `json:"rejection_reason"`
+	VerifiedBy         pgtype.UUID        `json:"verified_by"`
+	VerifiedAt         pgtype.Timestamptz `json:"verified_at"`
+	CreatedAt          time.Time          `json:"created_at"`
+	OriginalName       pgtype.Text        `json:"original_name"`
+}
+
+func (q *Queries) ListVendorDocumentDetails(ctx context.Context, vendorID uuid.UUID) ([]ListVendorDocumentDetailsRow, error) {
+	rows, err := q.db.Query(ctx, listVendorDocumentDetails, vendorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVendorDocumentDetailsRow{}
+	for rows.Next() {
+		var i ListVendorDocumentDetailsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VendorID,
+			&i.DocumentType,
+			&i.FileID,
+			&i.IssueDate,
+			&i.ExpiryDate,
+			&i.VerificationStatus,
+			&i.RejectionReason,
+			&i.VerifiedBy,
+			&i.VerifiedAt,
+			&i.CreatedAt,
+			&i.OriginalName,
 		); err != nil {
 			return nil, err
 		}

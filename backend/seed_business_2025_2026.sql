@@ -189,7 +189,7 @@ VALUES
   ('20250000-0000-0000-0002-000000000005', 'PT Sumber Keramik Abadi', 'PT', '9120104490016', '05.331.776.2-012.000', 'Jl. Industri Keramik No. 4, Serang', 'Showroom Alam Sutera', 'https://sumberkeramik.example', 'project@sumberkeramik.co.id', '+62-254-209505', 2013, 140, 'Jawa dan Bali', 'registered', true, 3.92, 42, 'medium', '2025-02-05 13:00:00+07', '2026-05-03 09:20:00+07'),
   ('20250000-0000-0000-0002-000000000006', 'PT Landscape Hijau Lestari', 'PT', '9120104490017', '06.772.109.1-033.000', 'Jl. Kebun Raya No. 19, Bogor', 'Nursery Sentul, Bogor', 'https://hijaulestari.example', 'admin@hijaulestari.co.id', '+62-251-760006', 2012, 220, 'Jabodetabek', 'qualified', true, 4.25, 28, 'medium', '2025-02-06 13:20:00+07', '2026-05-04 10:10:00+07'),
   ('20250000-0000-0000-0002-000000000007', 'PT Surya Panel Energi', 'PT', '9120104490018', '07.223.664.6-044.000', 'Jl. Raya Serpong KM 8, Tangerang Selatan', 'Workshop Serpong', 'https://suryapanel.example', 'proposal@suryapanel.co.id', '+62-21-7588807', 2018, 95, 'Jabodetabek dan Jawa Barat', 'registered', true, 3.75, 47, 'medium', '2025-03-01 09:30:00+07', '2026-05-20 14:30:00+07'),
-  ('20250000-0000-0000-0002-000000000008', 'CV Karya Mandiri Interior', 'CV', '8120104490019', '08.981.554.9-021.000', 'Jl. Pahlawan No. 34, Tangerang', 'Workshop Cikupa', null, 'owner@karyamandiriinterior.co.id', '+62-21-5961008', 2016, 65, 'Jabodetabek', 'restricted', true, 2.65, 78, 'restricted', '2025-03-04 09:40:00+07', '2026-04-11 10:00:00+07')
+  ('20250000-0000-0000-0002-000000000008', 'CV Karya Mandiri Interior', 'CV', '8120104490019', '08.981.554.9-021.000', 'Jl. Pahlawan No. 34, Tangerang', 'Workshop Cikupa', 'https://karyamandiriinterior.example', 'owner@karyamandiriinterior.co.id', '+62-21-5961008', 2016, 65, 'Jabodetabek', 'restricted', true, 2.65, 78, 'restricted', '2025-03-04 09:40:00+07', '2026-04-11 10:00:00+07')
 ON CONFLICT (id) DO UPDATE SET
   vendor_name = EXCLUDED.vendor_name,
   entity_type = EXCLUDED.entity_type,
@@ -210,26 +210,39 @@ ON CONFLICT (id) DO UPDATE SET
   risk_level = EXCLUDED.risk_level,
   updated_at = EXCLUDED.updated_at;
 
-UPDATE vendors
-SET status = CASE vendor_name
-    WHEN 'PT Baja Konstruksi Indonesia' THEN 'qualified'
-    WHEN 'PT Semen Nusantara' THEN 'preferred'
-    WHEN 'CV Mitra Elektrik' THEN 'registered'
-    WHEN 'PT Aluminium Perkasa' THEN 'qualified'
-    WHEN 'PT Pipa Jaya Mandiri' THEN 'registered'
-    ELSE status
-  END,
+WITH legacy_vendor_profile(
+  vendor_name, entity_type, nib, npwp, registered_address, operational_address,
+  website, company_email, company_phone, year_established, employee_count,
+  service_coverage_area, status, performance_score, risk_score, risk_level
+) AS (
+  VALUES
+    ('PT Baja Konstruksi Indonesia', 'PT', '9120104490001', '01.234.567.8-012.000', 'Jl. Industri No. 45, Cikarang, Bekasi 17530', 'Gudang Baja Blok B-12, Kawasan Industri Cikarang', 'https://bajakonstruksi.example', 'admin@bajakonstruksi.co.id', '+62-21-8931001', 2008, 310, 'Jabodetabek, Jawa Barat, Banten', 'qualified', 4.41, 24, 'low'),
+    ('PT Semen Nusantara', 'PT', '9120104490002', '02.345.678.9-013.000', 'Jl. Raya Cibinong No. 12, Bogor 16911', 'Depo Semen Cibinong dan Sentul', 'https://semennusantara.example', 'admin@semennusantara.co.id', '+62-251-8652002', 2005, 520, 'Jabodetabek, Jawa Barat, Jawa Tengah', 'preferred', 4.56, 19, 'low'),
+    ('CV Mitra Elektrik', 'CV', '8120104490003', '03.456.789.0-014.000', 'Jl. Kebon Jeruk No. 88, Jakarta Barat', 'Workshop Panel Kebon Jeruk, Jakarta Barat', 'https://mitraelektrik.example', 'info@mitraelektrik.co.id', '+62-21-5366003', 2015, 74, 'Jabodetabek', 'registered', 3.88, 39, 'medium'),
+    ('PT Aluminium Perkasa', 'PT', '9120104490004', '04.567.890.1-015.000', 'Jl. Gatot Subroto Km 5, Tangerang', 'Pabrik Extrusion Pasar Kemis, Tangerang', 'https://alumperkasa.example', 'sales@alumperkasa.co.id', '+62-21-5574004', 2010, 185, 'Jawa, Bali, Sumatera Selatan', 'qualified', 4.18, 33, 'medium'),
+    ('PT Pipa Jaya Mandiri', 'PT', '9120104490005', '05.678.901.2-016.000', 'Jl. Raya Serang No. 100, Tangerang', 'Depo Pipa Balaraja, Tangerang', 'https://pipajaya.example', 'info@pipajaya.co.id', '+62-21-5955005', 2012, 132, 'Jabodetabek, Banten, Jawa Barat', 'registered', 3.94, 41, 'medium')
+)
+UPDATE vendors v
+SET
+  entity_type = seed.entity_type,
+  nib = seed.nib,
+  npwp = seed.npwp,
+  registered_address = seed.registered_address,
+  operational_address = seed.operational_address,
+  website = seed.website,
+  company_email = seed.company_email,
+  company_phone = seed.company_phone,
+  year_established = seed.year_established,
+  employee_count = seed.employee_count,
+  service_coverage_area = seed.service_coverage_area,
+  status = seed.status,
   email_verified = true,
-  risk_score = COALESCE(risk_score, 35),
-  risk_level = COALESCE(risk_level, 'medium'),
+  cumulative_performance_score = seed.performance_score,
+  risk_score = seed.risk_score,
+  risk_level = seed.risk_level,
   updated_at = '2026-05-10 09:00:00+07'
-WHERE vendor_name IN (
-  'PT Baja Konstruksi Indonesia',
-  'PT Semen Nusantara',
-  'CV Mitra Elektrik',
-  'PT Aluminium Perkasa',
-  'PT Pipa Jaya Mandiri'
-);
+FROM legacy_vendor_profile seed
+WHERE v.vendor_name = seed.vendor_name;
 
 WITH admin_password AS (
   SELECT COALESCE(
@@ -327,22 +340,38 @@ ON CONFLICT (id) DO UPDATE SET
 
 WITH doc_seed(vendor_idx, vendor_id, document_type, original_name, issue_date, expiry_date, created_at) AS (
   VALUES
-    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'NIB', 'NIB PT Beton Prima Readymix.pdf', '2024-12-01'::date, '2029-12-01'::date, '2025-01-09 11:00:00+07'::timestamptz),
-    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'NPWP', 'NPWP PT Beton Prima Readymix.pdf', '2024-12-01', null, '2025-01-09 11:01:00+07'),
-    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'NIB', 'NIB PT Baja Nusantara Fabrikasi.pdf', '2024-12-05', '2029-12-05', '2025-01-09 11:05:00+07'),
-    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'ISO_9001', 'ISO 9001 PT Baja Nusantara.pdf', '2024-07-01', '2027-07-01', '2025-01-09 11:06:00+07'),
-    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'NIB', 'NIB PT MEP Sinergi Indonesia.pdf', '2024-11-10', '2029-11-10', '2025-01-12 11:00:00+07'),
-    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'SBUJK', 'SBUJK PT MEP Sinergi Indonesia.pdf', '2024-09-01', '2027-09-01', '2025-01-12 11:01:00+07'),
-    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'NIB', 'NIB PT Liftindo Teknologi Mandiri.pdf', '2024-10-15', '2029-10-15', '2025-02-04 11:00:00+07'),
-    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'Authorized_Distributor', 'Distributor Authorization Liftindo.pdf', '2025-01-01', '2026-12-31', '2025-02-04 11:01:00+07'),
-    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'NIB', 'NIB PT Sumber Keramik Abadi.pdf', '2024-12-10', '2029-12-10', '2025-02-06 11:00:00+07'),
-    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'Product_Catalog', 'Catalog Keramik 2025.pdf', '2025-01-01', '2025-12-31', '2025-02-06 11:01:00+07'),
-    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'NIB', 'NIB PT Landscape Hijau Lestari.pdf', '2024-12-22', '2029-12-22', '2025-02-07 11:00:00+07'),
-    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'HSE_Policy', 'HSE Policy Hijau Lestari.pdf', '2025-01-10', '2026-01-10', '2025-02-07 11:01:00+07'),
-    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'NIB', 'NIB PT Surya Panel Energi.pdf', '2025-01-05', '2030-01-05', '2025-03-03 11:00:00+07'),
-    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'Electrical_Certification', 'Sertifikasi Instalasi Surya Panel.pdf', '2024-08-01', '2027-08-01', '2025-03-03 11:01:00+07'),
-    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'NIB', 'NIB CV Karya Mandiri Interior.pdf', '2024-09-11', '2029-09-11', '2025-03-05 11:00:00+07'),
-    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'Portfolio', 'Portfolio Interior 2024.pdf', '2024-12-01', null, '2025-03-05 11:01:00+07')
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'nib', 'NIB PT Beton Prima Readymix.pdf', '2024-12-01'::date, '2029-12-01'::date, '2025-01-09 11:00:00+07'::timestamptz),
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'npwp', 'NPWP PT Beton Prima Readymix.pdf', '2024-12-01', null, '2025-01-09 11:01:00+07'),
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'bank_statement', 'Surat Rekening Bank PT Beton Prima Readymix.pdf', '2025-01-08', null, '2025-01-09 11:02:00+07'),
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'company_deed', 'Akta Perusahaan PT Beton Prima Readymix.pdf', '2023-05-10', null, '2025-01-09 11:03:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'nib', 'NIB PT Baja Nusantara Fabrikasi.pdf', '2024-12-05', '2029-12-05', '2025-01-09 11:05:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'npwp', 'NPWP PT Baja Nusantara Fabrikasi.pdf', '2024-12-05', null, '2025-01-09 11:06:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'bank_statement', 'Surat Rekening Bank PT Baja Nusantara Fabrikasi.pdf', '2025-01-08', null, '2025-01-09 11:07:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'iso_certificate', 'ISO 9001 PT Baja Nusantara.pdf', '2024-07-01', '2027-07-01', '2025-01-09 11:08:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'nib', 'NIB PT MEP Sinergi Indonesia.pdf', '2024-11-10', '2029-11-10', '2025-01-12 11:00:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'npwp', 'NPWP PT MEP Sinergi Indonesia.pdf', '2024-11-10', null, '2025-01-12 11:01:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'bank_statement', 'Surat Rekening Bank PT MEP Sinergi Indonesia.pdf', '2025-01-11', null, '2025-01-12 11:02:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'sbu', 'SBU PT MEP Sinergi Indonesia.pdf', '2024-09-01', '2027-09-01', '2025-01-12 11:03:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'nib', 'NIB PT Liftindo Teknologi Mandiri.pdf', '2024-10-15', '2029-10-15', '2025-02-04 11:00:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'npwp', 'NPWP PT Liftindo Teknologi Mandiri.pdf', '2024-10-15', null, '2025-02-04 11:01:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'bank_statement', 'Surat Rekening Bank PT Liftindo Teknologi Mandiri.pdf', '2025-02-03', null, '2025-02-04 11:02:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'principal_letter', 'Distributor Authorization Liftindo.pdf', '2025-01-01', '2026-12-31', '2025-02-04 11:03:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'nib', 'NIB PT Sumber Keramik Abadi.pdf', '2024-12-10', '2029-12-10', '2025-02-06 11:00:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'npwp', 'NPWP PT Sumber Keramik Abadi.pdf', '2024-12-10', null, '2025-02-06 11:01:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'bank_statement', 'Surat Rekening Bank PT Sumber Keramik Abadi.pdf', '2025-02-05', null, '2025-02-06 11:02:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'product_certificate', 'Sertifikat Produk Keramik Abadi 2025.pdf', '2025-01-01', '2025-12-31', '2025-02-06 11:03:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'nib', 'NIB PT Landscape Hijau Lestari.pdf', '2024-12-22', '2029-12-22', '2025-02-07 11:00:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'npwp', 'NPWP PT Landscape Hijau Lestari.pdf', '2024-12-22', null, '2025-02-07 11:01:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'bank_statement', 'Surat Rekening Bank PT Landscape Hijau Lestari.pdf', '2025-02-06', null, '2025-02-07 11:02:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'hse_certificate', 'HSE Certificate Hijau Lestari.pdf', '2025-01-10', '2026-01-10', '2025-02-07 11:03:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'nib', 'NIB PT Surya Panel Energi.pdf', '2025-01-05', '2030-01-05', '2025-03-03 11:00:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'npwp', 'NPWP PT Surya Panel Energi.pdf', '2025-01-05', null, '2025-03-03 11:01:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'bank_statement', 'Surat Rekening Bank PT Surya Panel Energi.pdf', '2025-03-02', null, '2025-03-03 11:02:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'product_certificate', 'Sertifikasi Instalasi Surya Panel.pdf', '2024-08-01', '2027-08-01', '2025-03-03 11:03:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'nib', 'NIB CV Karya Mandiri Interior.pdf', '2024-09-11', '2029-09-11', '2025-03-05 11:00:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'npwp', 'NPWP CV Karya Mandiri Interior.pdf', '2024-09-11', null, '2025-03-05 11:01:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'bank_statement', 'Surat Rekening Bank CV Karya Mandiri Interior.pdf', '2025-03-04', null, '2025-03-05 11:02:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'company_deed', 'Akta CV Karya Mandiri Interior.pdf', '2024-12-01', null, '2025-03-05 11:03:00+07')
 ),
 numbered_docs AS (
   SELECT
@@ -374,22 +403,38 @@ ON CONFLICT (id) DO UPDATE SET
 
 WITH doc_seed(vendor_idx, vendor_id, document_type, original_name, issue_date, expiry_date, created_at) AS (
   VALUES
-    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'NIB', 'NIB PT Beton Prima Readymix.pdf', '2024-12-01'::date, '2029-12-01'::date, '2025-01-09 11:00:00+07'::timestamptz),
-    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'NPWP', 'NPWP PT Beton Prima Readymix.pdf', '2024-12-01', null, '2025-01-09 11:01:00+07'),
-    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'NIB', 'NIB PT Baja Nusantara Fabrikasi.pdf', '2024-12-05', '2029-12-05', '2025-01-09 11:05:00+07'),
-    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'ISO_9001', 'ISO 9001 PT Baja Nusantara.pdf', '2024-07-01', '2027-07-01', '2025-01-09 11:06:00+07'),
-    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'NIB', 'NIB PT MEP Sinergi Indonesia.pdf', '2024-11-10', '2029-11-10', '2025-01-12 11:00:00+07'),
-    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'SBUJK', 'SBUJK PT MEP Sinergi Indonesia.pdf', '2024-09-01', '2027-09-01', '2025-01-12 11:01:00+07'),
-    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'NIB', 'NIB PT Liftindo Teknologi Mandiri.pdf', '2024-10-15', '2029-10-15', '2025-02-04 11:00:00+07'),
-    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'Authorized_Distributor', 'Distributor Authorization Liftindo.pdf', '2025-01-01', '2026-12-31', '2025-02-04 11:01:00+07'),
-    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'NIB', 'NIB PT Sumber Keramik Abadi.pdf', '2024-12-10', '2029-12-10', '2025-02-06 11:00:00+07'),
-    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'Product_Catalog', 'Catalog Keramik 2025.pdf', '2025-01-01', '2025-12-31', '2025-02-06 11:01:00+07'),
-    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'NIB', 'NIB PT Landscape Hijau Lestari.pdf', '2024-12-22', '2029-12-22', '2025-02-07 11:00:00+07'),
-    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'HSE_Policy', 'HSE Policy Hijau Lestari.pdf', '2025-01-10', '2026-01-10', '2025-02-07 11:01:00+07'),
-    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'NIB', 'NIB PT Surya Panel Energi.pdf', '2025-01-05', '2030-01-05', '2025-03-03 11:00:00+07'),
-    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'Electrical_Certification', 'Sertifikasi Instalasi Surya Panel.pdf', '2024-08-01', '2027-08-01', '2025-03-03 11:01:00+07'),
-    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'NIB', 'NIB CV Karya Mandiri Interior.pdf', '2024-09-11', '2029-09-11', '2025-03-05 11:00:00+07'),
-    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'Portfolio', 'Portfolio Interior 2024.pdf', '2024-12-01', null, '2025-03-05 11:01:00+07')
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'nib', 'NIB PT Beton Prima Readymix.pdf', '2024-12-01'::date, '2029-12-01'::date, '2025-01-09 11:00:00+07'::timestamptz),
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'npwp', 'NPWP PT Beton Prima Readymix.pdf', '2024-12-01', null, '2025-01-09 11:01:00+07'),
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'bank_statement', 'Surat Rekening Bank PT Beton Prima Readymix.pdf', '2025-01-08', null, '2025-01-09 11:02:00+07'),
+    (1, '20250000-0000-0000-0002-000000000001'::uuid, 'company_deed', 'Akta Perusahaan PT Beton Prima Readymix.pdf', '2023-05-10', null, '2025-01-09 11:03:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'nib', 'NIB PT Baja Nusantara Fabrikasi.pdf', '2024-12-05', '2029-12-05', '2025-01-09 11:05:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'npwp', 'NPWP PT Baja Nusantara Fabrikasi.pdf', '2024-12-05', null, '2025-01-09 11:06:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'bank_statement', 'Surat Rekening Bank PT Baja Nusantara Fabrikasi.pdf', '2025-01-08', null, '2025-01-09 11:07:00+07'),
+    (2, '20250000-0000-0000-0002-000000000002'::uuid, 'iso_certificate', 'ISO 9001 PT Baja Nusantara.pdf', '2024-07-01', '2027-07-01', '2025-01-09 11:08:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'nib', 'NIB PT MEP Sinergi Indonesia.pdf', '2024-11-10', '2029-11-10', '2025-01-12 11:00:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'npwp', 'NPWP PT MEP Sinergi Indonesia.pdf', '2024-11-10', null, '2025-01-12 11:01:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'bank_statement', 'Surat Rekening Bank PT MEP Sinergi Indonesia.pdf', '2025-01-11', null, '2025-01-12 11:02:00+07'),
+    (3, '20250000-0000-0000-0002-000000000003'::uuid, 'sbu', 'SBU PT MEP Sinergi Indonesia.pdf', '2024-09-01', '2027-09-01', '2025-01-12 11:03:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'nib', 'NIB PT Liftindo Teknologi Mandiri.pdf', '2024-10-15', '2029-10-15', '2025-02-04 11:00:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'npwp', 'NPWP PT Liftindo Teknologi Mandiri.pdf', '2024-10-15', null, '2025-02-04 11:01:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'bank_statement', 'Surat Rekening Bank PT Liftindo Teknologi Mandiri.pdf', '2025-02-03', null, '2025-02-04 11:02:00+07'),
+    (4, '20250000-0000-0000-0002-000000000004'::uuid, 'principal_letter', 'Distributor Authorization Liftindo.pdf', '2025-01-01', '2026-12-31', '2025-02-04 11:03:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'nib', 'NIB PT Sumber Keramik Abadi.pdf', '2024-12-10', '2029-12-10', '2025-02-06 11:00:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'npwp', 'NPWP PT Sumber Keramik Abadi.pdf', '2024-12-10', null, '2025-02-06 11:01:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'bank_statement', 'Surat Rekening Bank PT Sumber Keramik Abadi.pdf', '2025-02-05', null, '2025-02-06 11:02:00+07'),
+    (5, '20250000-0000-0000-0002-000000000005'::uuid, 'product_certificate', 'Sertifikat Produk Keramik Abadi 2025.pdf', '2025-01-01', '2025-12-31', '2025-02-06 11:03:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'nib', 'NIB PT Landscape Hijau Lestari.pdf', '2024-12-22', '2029-12-22', '2025-02-07 11:00:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'npwp', 'NPWP PT Landscape Hijau Lestari.pdf', '2024-12-22', null, '2025-02-07 11:01:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'bank_statement', 'Surat Rekening Bank PT Landscape Hijau Lestari.pdf', '2025-02-06', null, '2025-02-07 11:02:00+07'),
+    (6, '20250000-0000-0000-0002-000000000006'::uuid, 'hse_certificate', 'HSE Certificate Hijau Lestari.pdf', '2025-01-10', '2026-01-10', '2025-02-07 11:03:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'nib', 'NIB PT Surya Panel Energi.pdf', '2025-01-05', '2030-01-05', '2025-03-03 11:00:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'npwp', 'NPWP PT Surya Panel Energi.pdf', '2025-01-05', null, '2025-03-03 11:01:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'bank_statement', 'Surat Rekening Bank PT Surya Panel Energi.pdf', '2025-03-02', null, '2025-03-03 11:02:00+07'),
+    (7, '20250000-0000-0000-0002-000000000007'::uuid, 'product_certificate', 'Sertifikasi Instalasi Surya Panel.pdf', '2024-08-01', '2027-08-01', '2025-03-03 11:03:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'nib', 'NIB CV Karya Mandiri Interior.pdf', '2024-09-11', '2029-09-11', '2025-03-05 11:00:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'npwp', 'NPWP CV Karya Mandiri Interior.pdf', '2024-09-11', null, '2025-03-05 11:01:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'bank_statement', 'Surat Rekening Bank CV Karya Mandiri Interior.pdf', '2025-03-04', null, '2025-03-05 11:02:00+07'),
+    (8, '20250000-0000-0000-0002-000000000008'::uuid, 'company_deed', 'Akta CV Karya Mandiri Interior.pdf', '2024-12-01', null, '2025-03-05 11:03:00+07')
 ),
 numbered_docs AS (
   SELECT row_number() OVER (ORDER BY vendor_idx, document_type, original_name) AS rn, doc_seed.*
@@ -403,12 +448,184 @@ SELECT
   ('20250000-0000-0000-0028-' || lpad((100 + rn)::text, 12, '0'))::uuid,
   issue_date,
   expiry_date,
-  CASE WHEN vendor_id = '20250000-0000-0000-0002-000000000008'::uuid AND document_type = 'Portfolio' THEN 'pending' ELSE 'verified' END,
-  CASE WHEN vendor_id = '20250000-0000-0000-0002-000000000008'::uuid AND document_type = 'Portfolio' THEN null ELSE '20250000-0000-0000-0001-000000000002'::uuid END,
-  CASE WHEN vendor_id = '20250000-0000-0000-0002-000000000008'::uuid AND document_type = 'Portfolio' THEN null ELSE created_at + interval '2 days' END,
+  'verified',
+  '20250000-0000-0000-0001-000000000002'::uuid,
+  created_at + interval '2 days',
   created_at
 FROM numbered_docs
 ON CONFLICT (id) DO UPDATE SET
+  vendor_id = EXCLUDED.vendor_id,
+  document_type = EXCLUDED.document_type,
+  file_id = EXCLUDED.file_id,
+  issue_date = EXCLUDED.issue_date,
+  expiry_date = EXCLUDED.expiry_date,
+  verification_status = EXCLUDED.verification_status,
+  verified_by = EXCLUDED.verified_by,
+  verified_at = EXCLUDED.verified_at;
+
+WITH legacy_contact_seed(contact_no, vendor_name, name, position, email, phone, contact_type, created_at) AS (
+  VALUES
+    (1, 'PT Baja Konstruksi Indonesia', 'Dedi Saputra', 'Sales Manager', 'dedi@bajakonstruksi.co.id', '+62-812-1100-001', 'sales', '2026-05-10 09:10:00+07'::timestamptz),
+    (2, 'PT Baja Konstruksi Indonesia', 'Intan Pratiwi', 'Finance Officer', 'finance@bajakonstruksi.co.id', '+62-812-1100-002', 'finance', '2026-05-10 09:11:00+07'::timestamptz),
+    (3, 'PT Semen Nusantara', 'Ari Wibowo', 'Key Account Executive', 'ari@semennusantara.co.id', '+62-812-1200-001', 'sales', '2026-05-10 09:12:00+07'::timestamptz),
+    (4, 'PT Semen Nusantara', 'Mega Lestari', 'AR Supervisor', 'finance@semennusantara.co.id', '+62-812-1200-002', 'finance', '2026-05-10 09:13:00+07'::timestamptz),
+    (5, 'CV Mitra Elektrik', 'Sigit Pranoto', 'Technical Lead', 'sigit@mitraelektrik.co.id', '+62-812-1300-001', 'technical', '2026-05-10 09:14:00+07'::timestamptz),
+    (6, 'CV Mitra Elektrik', 'Maya Kartika', 'Commercial Admin', 'maya@mitraelektrik.co.id', '+62-812-1300-002', 'sales', '2026-05-10 09:15:00+07'::timestamptz),
+    (7, 'PT Aluminium Perkasa', 'Rangga Permana', 'Project Sales Lead', 'rangga@alumperkasa.co.id', '+62-812-1400-001', 'sales', '2026-05-10 09:16:00+07'::timestamptz),
+    (8, 'PT Aluminium Perkasa', 'Niken Sari', 'Legal and Contract Officer', 'legal@alumperkasa.co.id', '+62-812-1400-002', 'legal', '2026-05-10 09:17:00+07'::timestamptz),
+    (9, 'PT Pipa Jaya Mandiri', 'Bayu Santoso', 'Area Sales Manager', 'bayu@pipajaya.co.id', '+62-812-1500-001', 'sales', '2026-05-10 09:18:00+07'::timestamptz),
+    (10, 'PT Pipa Jaya Mandiri', 'Riska Amalia', 'Finance Admin', 'finance@pipajaya.co.id', '+62-812-1500-002', 'finance', '2026-05-10 09:19:00+07'::timestamptz)
+)
+INSERT INTO vendor_contacts (id, vendor_id, name, position, email, phone, contact_type, created_at)
+SELECT
+  ('20250000-0000-0000-0037-' || lpad(seed.contact_no::text, 12, '0'))::uuid,
+  v.id,
+  seed.name,
+  seed.position,
+  seed.email,
+  seed.phone,
+  seed.contact_type,
+  seed.created_at
+FROM legacy_contact_seed seed
+JOIN vendors v ON v.vendor_name = seed.vendor_name
+ON CONFLICT (id) DO UPDATE SET
+  vendor_id = EXCLUDED.vendor_id,
+  name = EXCLUDED.name,
+  position = EXCLUDED.position,
+  email = EXCLUDED.email,
+  phone = EXCLUDED.phone,
+  contact_type = EXCLUDED.contact_type;
+
+WITH legacy_bank_seed(bank_no, vendor_name, bank_name, account_number, holder_name, branch, verification_status, verified_by, verified_at, created_at) AS (
+  VALUES
+    (21, 'PT Baja Konstruksi Indonesia', 'Bank Mandiri', '1220000101001', 'PT Baja Konstruksi Indonesia', 'Cikarang Industri', 'verified', '20250000-0000-0000-0001-000000000005'::uuid, '2026-05-10 14:00:00+07'::timestamptz, '2026-05-10 09:20:00+07'::timestamptz),
+    (22, 'PT Semen Nusantara', 'BCA', '0338000202002', 'PT Semen Nusantara', 'Cibinong', 'verified', '20250000-0000-0000-0001-000000000005'::uuid, '2026-05-10 14:05:00+07'::timestamptz, '2026-05-10 09:21:00+07'::timestamptz),
+    (23, 'CV Mitra Elektrik', 'BNI', '0091000303003', 'CV Mitra Elektrik', 'Jakarta Barat', 'pending', null, null, '2026-05-10 09:22:00+07'::timestamptz),
+    (24, 'PT Aluminium Perkasa', 'BRI', '0099000404004', 'PT Aluminium Perkasa', 'Tangerang Kota', 'verified', '20250000-0000-0000-0001-000000000005'::uuid, '2026-05-10 14:10:00+07'::timestamptz, '2026-05-10 09:23:00+07'::timestamptz),
+    (25, 'PT Pipa Jaya Mandiri', 'CIMB Niaga', '0888000505005', 'PT Pipa Jaya Mandiri', 'Balaraja', 'pending', null, null, '2026-05-10 09:24:00+07'::timestamptz)
+)
+INSERT INTO vendor_bank_accounts (
+  id, vendor_id, bank_name, account_number_encrypted, holder_name, currency, branch,
+  verification_status, verified_by, verified_at, created_at
+)
+SELECT
+  ('20250000-0000-0000-0037-' || lpad(seed.bank_no::text, 12, '0'))::uuid,
+  v.id,
+  seed.bank_name,
+  convert_to(seed.account_number, 'UTF8'),
+  seed.holder_name,
+  'IDR',
+  seed.branch,
+  seed.verification_status,
+  seed.verified_by,
+  seed.verified_at,
+  seed.created_at
+FROM legacy_bank_seed seed
+JOIN vendors v ON v.vendor_name = seed.vendor_name
+ON CONFLICT (id) DO UPDATE SET
+  vendor_id = EXCLUDED.vendor_id,
+  bank_name = EXCLUDED.bank_name,
+  account_number_encrypted = EXCLUDED.account_number_encrypted,
+  holder_name = EXCLUDED.holder_name,
+  currency = EXCLUDED.currency,
+  branch = EXCLUDED.branch,
+  verification_status = EXCLUDED.verification_status,
+  verified_by = EXCLUDED.verified_by,
+  verified_at = EXCLUDED.verified_at;
+
+WITH legacy_doc_seed(vendor_idx, vendor_name, document_type, original_name, issue_date, expiry_date, created_at) AS (
+  VALUES
+    (1, 'PT Baja Konstruksi Indonesia', 'nib', 'NIB PT Baja Konstruksi Indonesia.pdf', '2024-11-01'::date, '2029-11-01'::date, '2026-05-10 09:30:00+07'::timestamptz),
+    (1, 'PT Baja Konstruksi Indonesia', 'npwp', 'NPWP PT Baja Konstruksi Indonesia.pdf', '2024-11-01', null, '2026-05-10 09:31:00+07'),
+    (1, 'PT Baja Konstruksi Indonesia', 'bank_statement', 'Surat Rekening Bank PT Baja Konstruksi Indonesia.pdf', '2026-05-01', null, '2026-05-10 09:32:00+07'),
+    (1, 'PT Baja Konstruksi Indonesia', 'product_certificate', 'Mill Certificate Baja Konstruksi 2026.pdf', '2026-01-15', '2027-01-15', '2026-05-10 09:33:00+07'),
+    (2, 'PT Semen Nusantara', 'nib', 'NIB PT Semen Nusantara.pdf', '2024-11-05', '2029-11-05', '2026-05-10 09:34:00+07'),
+    (2, 'PT Semen Nusantara', 'npwp', 'NPWP PT Semen Nusantara.pdf', '2024-11-05', null, '2026-05-10 09:35:00+07'),
+    (2, 'PT Semen Nusantara', 'bank_statement', 'Surat Rekening Bank PT Semen Nusantara.pdf', '2026-05-01', null, '2026-05-10 09:36:00+07'),
+    (2, 'PT Semen Nusantara', 'product_certificate', 'Sertifikat SNI Semen Nusantara PCC.pdf', '2025-08-01', '2027-08-01', '2026-05-10 09:37:00+07'),
+    (3, 'CV Mitra Elektrik', 'nib', 'NIB CV Mitra Elektrik.pdf', '2024-10-20', '2029-10-20', '2026-05-10 09:38:00+07'),
+    (3, 'CV Mitra Elektrik', 'npwp', 'NPWP CV Mitra Elektrik.pdf', '2024-10-20', null, '2026-05-10 09:39:00+07'),
+    (3, 'CV Mitra Elektrik', 'bank_statement', 'Surat Rekening Bank CV Mitra Elektrik.pdf', '2026-05-01', null, '2026-05-10 09:40:00+07'),
+    (3, 'CV Mitra Elektrik', 'sbu', 'SBU Instalasi Elektrikal CV Mitra Elektrik.pdf', '2025-01-01', '2027-01-01', '2026-05-10 09:41:00+07'),
+    (4, 'PT Aluminium Perkasa', 'nib', 'NIB PT Aluminium Perkasa.pdf', '2024-09-15', '2029-09-15', '2026-05-10 09:42:00+07'),
+    (4, 'PT Aluminium Perkasa', 'npwp', 'NPWP PT Aluminium Perkasa.pdf', '2024-09-15', null, '2026-05-10 09:43:00+07'),
+    (4, 'PT Aluminium Perkasa', 'bank_statement', 'Surat Rekening Bank PT Aluminium Perkasa.pdf', '2026-05-01', null, '2026-05-10 09:44:00+07'),
+    (4, 'PT Aluminium Perkasa', 'iso_certificate', 'ISO 9001 PT Aluminium Perkasa.pdf', '2025-03-01', '2028-03-01', '2026-05-10 09:45:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'nib', 'NIB PT Pipa Jaya Mandiri.pdf', '2024-09-20', '2029-09-20', '2026-05-10 09:46:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'npwp', 'NPWP PT Pipa Jaya Mandiri.pdf', '2024-09-20', null, '2026-05-10 09:47:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'bank_statement', 'Surat Rekening Bank PT Pipa Jaya Mandiri.pdf', '2026-05-01', null, '2026-05-10 09:48:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'product_certificate', 'Sertifikat Produk PPR PT Pipa Jaya Mandiri.pdf', '2025-06-01', '2027-06-01', '2026-05-10 09:49:00+07')
+),
+numbered_docs AS (
+  SELECT row_number() OVER (ORDER BY vendor_idx, document_type, original_name) AS rn, legacy_doc_seed.*
+  FROM legacy_doc_seed
+)
+INSERT INTO files (id, original_name, stored_name, storage_path, mime_type, size_bytes, checksum, scan_status, uploaded_by, created_at)
+SELECT
+  ('20250000-0000-0000-0037-' || lpad((100 + seed.rn)::text, 12, '0'))::uuid,
+  seed.original_name,
+  lower(replace(seed.original_name, ' ', '_')),
+  'vendor-documents/legacy/' || seed.vendor_idx || '/' || lower(replace(seed.original_name, ' ', '_')),
+  'application/pdf',
+  175000 + seed.rn * 6400,
+  md5(seed.original_name || v.id::text),
+  'clean',
+  '20250000-0000-0000-0001-000000000002'::uuid,
+  seed.created_at
+FROM numbered_docs seed
+JOIN vendors v ON v.vendor_name = seed.vendor_name
+ON CONFLICT (id) DO UPDATE SET
+  original_name = EXCLUDED.original_name,
+  stored_name = EXCLUDED.stored_name,
+  storage_path = EXCLUDED.storage_path,
+  mime_type = EXCLUDED.mime_type,
+  size_bytes = EXCLUDED.size_bytes,
+  checksum = EXCLUDED.checksum,
+  scan_status = EXCLUDED.scan_status;
+
+WITH legacy_doc_seed(vendor_idx, vendor_name, document_type, original_name, issue_date, expiry_date, created_at) AS (
+  VALUES
+    (1, 'PT Baja Konstruksi Indonesia', 'nib', 'NIB PT Baja Konstruksi Indonesia.pdf', '2024-11-01'::date, '2029-11-01'::date, '2026-05-10 09:30:00+07'::timestamptz),
+    (1, 'PT Baja Konstruksi Indonesia', 'npwp', 'NPWP PT Baja Konstruksi Indonesia.pdf', '2024-11-01', null, '2026-05-10 09:31:00+07'),
+    (1, 'PT Baja Konstruksi Indonesia', 'bank_statement', 'Surat Rekening Bank PT Baja Konstruksi Indonesia.pdf', '2026-05-01', null, '2026-05-10 09:32:00+07'),
+    (1, 'PT Baja Konstruksi Indonesia', 'product_certificate', 'Mill Certificate Baja Konstruksi 2026.pdf', '2026-01-15', '2027-01-15', '2026-05-10 09:33:00+07'),
+    (2, 'PT Semen Nusantara', 'nib', 'NIB PT Semen Nusantara.pdf', '2024-11-05', '2029-11-05', '2026-05-10 09:34:00+07'),
+    (2, 'PT Semen Nusantara', 'npwp', 'NPWP PT Semen Nusantara.pdf', '2024-11-05', null, '2026-05-10 09:35:00+07'),
+    (2, 'PT Semen Nusantara', 'bank_statement', 'Surat Rekening Bank PT Semen Nusantara.pdf', '2026-05-01', null, '2026-05-10 09:36:00+07'),
+    (2, 'PT Semen Nusantara', 'product_certificate', 'Sertifikat SNI Semen Nusantara PCC.pdf', '2025-08-01', '2027-08-01', '2026-05-10 09:37:00+07'),
+    (3, 'CV Mitra Elektrik', 'nib', 'NIB CV Mitra Elektrik.pdf', '2024-10-20', '2029-10-20', '2026-05-10 09:38:00+07'),
+    (3, 'CV Mitra Elektrik', 'npwp', 'NPWP CV Mitra Elektrik.pdf', '2024-10-20', null, '2026-05-10 09:39:00+07'),
+    (3, 'CV Mitra Elektrik', 'bank_statement', 'Surat Rekening Bank CV Mitra Elektrik.pdf', '2026-05-01', null, '2026-05-10 09:40:00+07'),
+    (3, 'CV Mitra Elektrik', 'sbu', 'SBU Instalasi Elektrikal CV Mitra Elektrik.pdf', '2025-01-01', '2027-01-01', '2026-05-10 09:41:00+07'),
+    (4, 'PT Aluminium Perkasa', 'nib', 'NIB PT Aluminium Perkasa.pdf', '2024-09-15', '2029-09-15', '2026-05-10 09:42:00+07'),
+    (4, 'PT Aluminium Perkasa', 'npwp', 'NPWP PT Aluminium Perkasa.pdf', '2024-09-15', null, '2026-05-10 09:43:00+07'),
+    (4, 'PT Aluminium Perkasa', 'bank_statement', 'Surat Rekening Bank PT Aluminium Perkasa.pdf', '2026-05-01', null, '2026-05-10 09:44:00+07'),
+    (4, 'PT Aluminium Perkasa', 'iso_certificate', 'ISO 9001 PT Aluminium Perkasa.pdf', '2025-03-01', '2028-03-01', '2026-05-10 09:45:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'nib', 'NIB PT Pipa Jaya Mandiri.pdf', '2024-09-20', '2029-09-20', '2026-05-10 09:46:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'npwp', 'NPWP PT Pipa Jaya Mandiri.pdf', '2024-09-20', null, '2026-05-10 09:47:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'bank_statement', 'Surat Rekening Bank PT Pipa Jaya Mandiri.pdf', '2026-05-01', null, '2026-05-10 09:48:00+07'),
+    (5, 'PT Pipa Jaya Mandiri', 'product_certificate', 'Sertifikat Produk PPR PT Pipa Jaya Mandiri.pdf', '2025-06-01', '2027-06-01', '2026-05-10 09:49:00+07')
+),
+numbered_docs AS (
+  SELECT row_number() OVER (ORDER BY vendor_idx, document_type, original_name) AS rn, legacy_doc_seed.*
+  FROM legacy_doc_seed
+)
+INSERT INTO vendor_documents (id, vendor_id, document_type, file_id, issue_date, expiry_date, verification_status, verified_by, verified_at, created_at)
+SELECT
+  ('20250000-0000-0000-0037-' || lpad((200 + seed.rn)::text, 12, '0'))::uuid,
+  v.id,
+  seed.document_type,
+  ('20250000-0000-0000-0037-' || lpad((100 + seed.rn)::text, 12, '0'))::uuid,
+  seed.issue_date,
+  seed.expiry_date,
+  'verified',
+  '20250000-0000-0000-0001-000000000002'::uuid,
+  seed.created_at + interval '2 days',
+  seed.created_at
+FROM numbered_docs seed
+JOIN vendors v ON v.vendor_name = seed.vendor_name
+ON CONFLICT (id) DO UPDATE SET
+  vendor_id = EXCLUDED.vendor_id,
   document_type = EXCLUDED.document_type,
   file_id = EXCLUDED.file_id,
   issue_date = EXCLUDED.issue_date,
@@ -587,7 +804,8 @@ VALUES
   ('20250000-0000-0000-0009-000000000005', 'PR-2026-0001', '20250000-0000-0000-0003-000000000001', '20250000-0000-0000-0004-000000000004', '20250000-0000-0000-0005-000000000004', '20250000-0000-0000-0006-000000000004', 'Passenger Lift Tower A', 'Supply and install 4 unit passenger lift termasuk testing commissioning dan permit support.', 'high', '2026-10-10', 5450000000, 'in_procurement', true, '2026-01-11 10:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-01-10 15:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-01-10 09:00:00+07', '2026-05-10 09:00:00+07'),
   ('20250000-0000-0000-0009-000000000006', 'PR-2026-0002', '20250000-0000-0000-0003-000000000002', '20250000-0000-0000-0004-000000000007', '20250000-0000-0000-0005-000000000006', '20250000-0000-0000-0006-000000000006', 'Landscape Final Works for Commercial Plaza', 'Pekerjaan softscape, hardscape, irrigation, dan masa pemeliharaan awal untuk serah terima plaza.', 'normal', '2026-04-20', 1200000000, 'completed', true, '2026-02-16 10:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-02-15 15:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-02-15 09:00:00+07', '2026-04-25 09:00:00+07'),
   ('20250000-0000-0000-0009-000000000007', 'PR-2026-0003', '20250000-0000-0000-0003-000000000003', '20250000-0000-0000-0004-000000000008', '20250000-0000-0000-0005-000000000007', '20250000-0000-0000-0006-000000000007', 'Infrastructure and Drainage Works', 'Pekerjaan jalan kawasan, saluran drainase, ducting utilitas, dan pekerjaan persiapan townhouse.', 'high', '2026-11-30', 8750000000, 'in_procurement', true, '2026-03-06 10:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-03-05 15:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-03-05 09:00:00+07', '2026-05-20 09:00:00+07'),
-  ('20250000-0000-0000-0009-000000000008', 'PR-2026-0004', '20250000-0000-0000-0003-000000000003', '20250000-0000-0000-0004-000000000010', '20250000-0000-0000-0005-000000000008', '20250000-0000-0000-0006-000000000008', 'Solar Panel Pilot for Clubhouse', 'Pilot solar panel untuk clubhouse dan sales gallery Serpong Garden Townhouse.', 'normal', '2026-08-01', 1180000000, 'budget_checked', true, '2026-05-11 10:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-05-10 15:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-05-10 09:00:00+07', '2026-05-20 09:00:00+07')
+  ('20250000-0000-0000-0009-000000000008', 'PR-2026-0004', '20250000-0000-0000-0003-000000000003', '20250000-0000-0000-0004-000000000010', '20250000-0000-0000-0005-000000000008', '20250000-0000-0000-0006-000000000008', 'Solar Panel Pilot for Clubhouse', 'Pilot solar panel untuk clubhouse dan sales gallery Serpong Garden Townhouse.', 'normal', '2026-08-01', 1180000000, 'budget_checked', true, '2026-05-11 10:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-05-10 15:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-05-10 09:00:00+07', '2026-05-20 09:00:00+07'),
+  ('20250000-0000-0000-0009-000000000009', 'PR-2026-0005', '20250000-0000-0000-0003-000000000003', '20250000-0000-0000-0004-000000000010', '20250000-0000-0000-0005-000000000008', '20250000-0000-0000-0006-000000000008', 'Battery Storage Extension for Clubhouse', 'Permintaan battery storage tambahan 250 kWh untuk memperpanjang backup power clubhouse; ditolak karena melebihi sisa budget paket energi.', 'normal', '2026-09-15', 2400000000, 'rejected', false, '2026-05-13 10:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-05-12 15:00:00+07', '20250000-0000-0000-0001-000000000003', '2026-05-12 09:00:00+07', '2026-05-13 16:00:00+07')
 ON CONFLICT (pr_number) DO UPDATE SET
   title = EXCLUDED.title,
   description = EXCLUDED.description,
@@ -615,7 +833,8 @@ VALUES
   ('20250000-0000-0000-0010-000000000010', '20250000-0000-0000-0009-000000000006', 'LAND-LS', 'Landscape Works Lump Sum', 'Softscape, hardscape, irrigation, dan maintenance 3 bulan', 1, 'lot', 1200000000, 1200000000, 1, '2026-02-15 09:10:00+07'),
   ('20250000-0000-0000-0010-000000000011', '20250000-0000-0000-0009-000000000007', 'INFRA-LS', 'Infrastructure Works Lump Sum', 'Jalan kawasan, drainase, utility corridor, dan testing', 1, 'lot', 8750000000, 8750000000, 1, '2026-03-05 09:10:00+07'),
   ('20250000-0000-0000-0010-000000000012', '20250000-0000-0000-0009-000000000008', 'SOLAR-550WP', 'Solar Panel 550Wp', 'Mono PERC termasuk mounting dan inverter', 420, 'panel', 2400000, 1008000000, 1, '2026-05-10 09:10:00+07'),
-  ('20250000-0000-0000-0010-000000000013', '20250000-0000-0000-0009-000000000008', 'SOLAR-INST', 'Installation and Commissioning', 'Instalasi, testing, commissioning, dan training operator', 1, 'lot', 172000000, 172000000, 2, '2026-05-10 09:11:00+07')
+  ('20250000-0000-0000-0010-000000000013', '20250000-0000-0000-0009-000000000008', 'SOLAR-INST', 'Installation and Commissioning', 'Instalasi, testing, commissioning, dan training operator', 1, 'lot', 172000000, 172000000, 2, '2026-05-10 09:11:00+07'),
+  ('20250000-0000-0000-0010-000000000014', '20250000-0000-0000-0009-000000000009', 'BESS-250KWH', 'Battery Energy Storage System 250 kWh', 'Lithium battery rack, PCS, EMS, fire suppression, installation, testing, and warranty 5 tahun', 1, 'unit', 2400000000, 2400000000, 1, '2026-05-12 09:10:00+07')
 ON CONFLICT (id) DO UPDATE SET
   description = EXCLUDED.description,
   specification = EXCLUDED.specification,
@@ -789,8 +1008,6 @@ INSERT INTO bid_items (id, bid_id, rfq_item_id, unit_price, quantity, total_pric
 VALUES
   ('20250000-0000-0000-0015-000000000001', '20250000-0000-0000-0014-000000000001', '20250000-0000-0000-0012-000000000001', 910000, 1800, 1638000000, 'Harga termasuk delivery site.', '2025-02-23 15:10:00+07'),
   ('20250000-0000-0000-0015-000000000002', '20250000-0000-0000-0014-000000000001', '20250000-0000-0000-0012-000000000002', 980000, 600, 588000000, 'Harga termasuk delivery site.', '2025-02-23 15:10:00+07'),
-  ('20250000-0000-0000-0015-000000000003', '20250000-0000-0000-0014-000000000002', '20250000-0000-0000-0012-000000000001', 940000, 1800, 1692000000, 'Delivery lead time lebih panjang 2 hari.', '2025-02-24 12:00:00+07'),
-  ('20250000-0000-0000-0015-000000000004', '20250000-0000-0000-0014-000000000002', '20250000-0000-0000-0012-000000000002', 1043333, 600, 626000000, 'Delivery lead time lebih panjang 2 hari.', '2025-02-24 12:00:00+07'),
   ('20250000-0000-0000-0015-000000000005', '20250000-0000-0000-0014-000000000003', '20250000-0000-0000-0012-000000000003', 128000, 9500, 1216000000, 'Mill certificate included.', '2025-03-17 15:10:00+07'),
   ('20250000-0000-0000-0015-000000000006', '20250000-0000-0000-0014-000000000003', '20250000-0000-0000-0012-000000000004', 177000, 6800, 1203600000, 'Mill certificate included.', '2025-03-17 15:10:00+07'),
   ('20250000-0000-0000-0015-000000000007', '20250000-0000-0000-0014-000000000003', '20250000-0000-0000-0012-000000000005', 530000, 1200, 636000000, 'Mill certificate included.', '2025-03-17 15:10:00+07'),
@@ -860,7 +1077,6 @@ ON CONFLICT (evaluation_id, parameter) DO UPDATE SET
 
 INSERT INTO normalization_adjustments (id, rfq_id, bid_id, category, description, amount, justification, created_by, created_at)
 VALUES
-  ('20250000-0000-0000-0018-000000000001', '20250000-0000-0000-0011-000000000001', '20250000-0000-0000-0014-000000000002', 'delivery', 'Adjustment for two-day longer delivery staging versus baseline.', 18000000, 'Normalisasi diperlukan agar perbandingan harga menggunakan jadwal delivery yang setara.', '20250000-0000-0000-0001-000000000005', '2025-02-26 10:00:00+07'),
   ('20250000-0000-0000-0018-000000000002', '20250000-0000-0000-0011-000000000003', '20250000-0000-0000-0014-000000000005', 'scope', 'Adjustment for included as-built drawing and additional commissioning support.', -125000000, 'Penyesuaian nilai dibuat karena scope vendor sudah memasukkan dukungan commissioning tambahan yang mengurangi biaya owner.', '20250000-0000-0000-0001-000000000005', '2025-08-23 10:00:00+07')
 ON CONFLICT (id) DO UPDATE SET
   category = EXCLUDED.category,
@@ -913,7 +1129,8 @@ VALUES
   ('20250000-0000-0000-0019-000000000204', 'purchase_order', '20250000-0000-0000-0020-000000000001', '20250000-0000-0000-0019-000000000004', 'approved', '20250000-0000-0000-0001-000000000001', '2025-03-03 09:00:00+07', '2025-03-04 16:00:00+07', '2025-03-03 09:00:00+07'),
   ('20250000-0000-0000-0019-000000000205', 'contract', '20250000-0000-0000-0022-000000000001', '20250000-0000-0000-0019-000000000005', 'approved', '20250000-0000-0000-0001-000000000001', '2025-09-08 09:00:00+07', '2025-09-09 16:00:00+07', '2025-09-08 09:00:00+07'),
   ('20250000-0000-0000-0019-000000000206', 'invoice', '20250000-0000-0000-0026-000000000001', '20250000-0000-0000-0019-000000000006', 'approved', '20250000-0000-0000-0001-000000000005', '2025-04-11 09:00:00+07', '2025-04-11 15:00:00+07', '2025-04-11 09:00:00+07'),
-  ('20250000-0000-0000-0019-000000000207', 'purchase_request', '20250000-0000-0000-0009-000000000008', '20250000-0000-0000-0019-000000000001', 'in_review', '20250000-0000-0000-0001-000000000003', '2026-05-10 15:00:00+07', null, '2026-05-10 15:00:00+07')
+  ('20250000-0000-0000-0019-000000000207', 'purchase_request', '20250000-0000-0000-0009-000000000008', '20250000-0000-0000-0019-000000000001', 'in_review', '20250000-0000-0000-0001-000000000003', '2026-05-10 15:00:00+07', null, '2026-05-10 15:00:00+07'),
+  ('20250000-0000-0000-0019-000000000208', 'purchase_request', '20250000-0000-0000-0009-000000000009', '20250000-0000-0000-0019-000000000001', 'rejected', '20250000-0000-0000-0001-000000000003', '2026-05-12 15:00:00+07', '2026-05-13 16:00:00+07', '2026-05-12 15:00:00+07')
 ON CONFLICT (id) DO UPDATE SET
   status = EXCLUDED.status,
   submitted_at = EXCLUDED.submitted_at,
@@ -928,7 +1145,8 @@ WITH approval_step_seed(id, request_id, step_order, role_name, approver_id, deci
     ('20250000-0000-0000-0019-000000000305'::uuid, '20250000-0000-0000-0019-000000000202'::uuid, 3, 'director', '20250000-0000-0000-0001-000000000007'::uuid, 'approved', 'Approved for two-envelope tender.', '2025-07-18 09:00:00+07', '2025-07-16 17:30:00+07', '2025-07-16 09:00:00+07'),
     ('20250000-0000-0000-0019-000000000306'::uuid, '20250000-0000-0000-0019-000000000203'::uuid, 1, 'procurement_staff', '20250000-0000-0000-0001-000000000001'::uuid, 'approved', 'Evaluation complete and normalized.', '2025-08-26 09:00:00+07', '2025-08-25 14:00:00+07', '2025-08-25 09:00:00+07'),
     ('20250000-0000-0000-0019-000000000307'::uuid, '20250000-0000-0000-0019-000000000203'::uuid, 2, 'director', '20250000-0000-0000-0001-000000000007'::uuid, 'approved', 'Award PT MEP Sinergi Indonesia.', '2025-08-27 14:00:00+07', '2025-08-27 16:00:00+07', '2025-08-25 14:00:00+07'),
-    ('20250000-0000-0000-0019-000000000308'::uuid, '20250000-0000-0000-0019-000000000207'::uuid, 1, 'project_manager', '20250000-0000-0000-0001-000000000003'::uuid, null, null, '2026-05-11 15:00:00+07', null, '2026-05-10 15:00:00+07')
+    ('20250000-0000-0000-0019-000000000308'::uuid, '20250000-0000-0000-0019-000000000207'::uuid, 1, 'project_manager', '20250000-0000-0000-0001-000000000003'::uuid, null, null, '2026-05-11 15:00:00+07', null, '2026-05-10 15:00:00+07'),
+    ('20250000-0000-0000-0019-000000000309'::uuid, '20250000-0000-0000-0019-000000000208'::uuid, 1, 'project_manager', '20250000-0000-0000-0001-000000000003'::uuid, 'rejected', 'Budget line MAT-SOLAR hanya tersisa untuk pilot awal; tambahan battery storage diminta masuk revisi budget tahun berikutnya.', '2026-05-13 15:00:00+07', '2026-05-13 16:00:00+07', '2026-05-12 15:00:00+07')
 )
 INSERT INTO approval_steps (id, request_id, step_order, approver_role_id, approver_id, decision, remarks, sla_deadline, decided_at, created_at)
 SELECT s.id, s.request_id, s.step_order, r.id, s.approver_id, s.decision, s.remarks, s.sla_deadline, s.decided_at, s.created_at
@@ -1478,10 +1696,14 @@ INSERT INTO procurement_packages (
   planned_delivery_date, status, created_at, updated_at
 )
 SELECT
-  id, plan_id, package_code, description, wbs_id, cost_code_id, budget_line_id,
-  estimated_value, procurement_route, risk_level, planned_rfq_date, planned_po_date,
-  planned_delivery_date, status, created_at, '2026-05-20 09:00:00+07'
-FROM legacy_package
+  seed.id, seed.plan_id, seed.package_code, seed.description, seed.wbs_id, seed.cost_code_id, seed.budget_line_id,
+  seed.estimated_value, seed.procurement_route, seed.risk_level, seed.planned_rfq_date, seed.planned_po_date,
+  seed.planned_delivery_date, seed.status, seed.created_at, '2026-05-20 09:00:00+07'
+FROM legacy_package seed
+JOIN procurement_plans plan ON plan.id = seed.plan_id
+JOIN wbs ON wbs.id = seed.wbs_id
+JOIN cost_codes cost_code ON cost_code.id = seed.cost_code_id
+JOIN budget_lines budget_line ON budget_line.id = seed.budget_line_id
 ON CONFLICT (plan_id, package_code) DO UPDATE SET
   description = EXCLUDED.description,
   estimated_value = EXCLUDED.estimated_value,

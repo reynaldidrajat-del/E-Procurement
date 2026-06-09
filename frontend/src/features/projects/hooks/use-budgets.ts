@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
+import { apiClient, normalizeApiArray } from '@/lib/api';
 import type { ApiResponse } from '@/types';
 import type {
   BudgetTransfer,
@@ -15,14 +15,26 @@ import type {
 
 const BUDGETS_QUERY_KEY = 'budgets';
 
+type BudgetSummaryResponse = Omit<BudgetSummary, 'lines'> & {
+  lines?: BudgetLine[] | null;
+};
+
 export function useBudgetSummary(projectId: string) {
   return useQuery({
     queryKey: [BUDGETS_QUERY_KEY, 'summary', projectId],
     queryFn: async () => {
-      const response = await apiClient.get<ApiResponse<BudgetSummary>>(
+      const response = await apiClient.get<ApiResponse<BudgetSummaryResponse | null>>(
         `/projects/${projectId}/budgets/summary`,
       );
-      return response.data.data;
+      const summary = response.data.data;
+      if (!summary) {
+        return null;
+      }
+
+      return {
+        ...summary,
+        lines: normalizeApiArray(summary.lines),
+      };
     },
     enabled: !!projectId,
   });
@@ -105,10 +117,10 @@ export function useBudgetTransfers(projectId: string) {
   return useQuery({
     queryKey: [BUDGETS_QUERY_KEY, 'transfers', projectId],
     queryFn: async () => {
-      const response = await apiClient.get<ApiResponse<BudgetTransfer[]>>(
+      const response = await apiClient.get<ApiResponse<BudgetTransfer[] | null>>(
         `/projects/${projectId}/budgets/transfers`,
       );
-      return response.data.data;
+      return normalizeApiArray(response.data.data);
     },
     enabled: !!projectId,
   });

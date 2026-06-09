@@ -1,0 +1,7 @@
+[84252] 08 Jun 09:26:37.809 # oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+[84252] 08 Jun 09:26:37.809 # Redis version=5.0.14.1, bits=64, commit=ec77f72d, modified=0, pid=84252, just started
+[84252] 08 Jun 09:26:37.809 # Configuration loaded
+[84252] 08 Jun 09:26:37.817 * Running mode=standalone, port=6379.
+[84252] 08 Jun 09:26:37.817 # Server initialized
+[84252] 08 Jun 09:26:37.817 * DB loaded from disk: 0.000 seconds
+[84252] 08 Jun 09:26:37.823 * Ready to accept connections

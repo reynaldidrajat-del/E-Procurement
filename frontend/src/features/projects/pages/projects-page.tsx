@@ -62,7 +62,10 @@ export function ProjectsPage({ onSelectProject }: ProjectsPageProps) {
         size="xl"
       >
         <CreateProjectForm
-          onSuccess={() => setShowCreateModal(false)}
+          onSuccess={(createdProject) => {
+            setShowCreateModal(false);
+            handleSelectProject(createdProject);
+          }}
           onCancel={() => setShowCreateModal(false)}
         />
       </Modal>

@@ -153,6 +153,7 @@ var documentEvidenceRules = map[string]documentEvidenceRule{
 type RegisterVendorInput struct {
 	VendorName        string `json:"vendor_name" validate:"required,max=200"`
 	CompanyEmail      string `json:"company_email" validate:"required,email,max=255"`
+	Password          string `json:"password" validate:"required,min=8,max=128"`
 	EntityType        string `json:"entity_type,omitempty" validate:"omitempty,max=50"`
 	Nib               string `json:"nib,omitempty" validate:"omitempty,max=50"`
 	Npwp              string `json:"npwp,omitempty" validate:"omitempty,max=50"`
@@ -221,23 +222,26 @@ type UpdateStatusInput struct {
 // --- Response Types ---
 
 type VendorResponse struct {
-	ID                  uuid.UUID `json:"id"`
-	VendorName          string    `json:"vendor_name"`
-	EntityType          *string   `json:"entity_type,omitempty"`
-	Nib                 *string   `json:"nib,omitempty"`
-	Npwp                *string   `json:"npwp,omitempty"`
-	RegisteredAddress   *string   `json:"registered_address,omitempty"`
-	OperationalAddress  *string   `json:"operational_address,omitempty"`
-	Website             *string   `json:"website,omitempty"`
-	CompanyEmail        string    `json:"company_email"`
-	CompanyPhone        *string   `json:"company_phone,omitempty"`
-	YearEstablished     *int32    `json:"year_established,omitempty"`
-	EmployeeCount       *int32    `json:"employee_count,omitempty"`
-	ServiceCoverageArea *string   `json:"service_coverage_area,omitempty"`
-	Status              string    `json:"status"`
-	EmailVerified       bool      `json:"email_verified"`
-	CreatedAt           time.Time `json:"created_at"`
-	UpdatedAt           time.Time `json:"updated_at"`
+	ID                         uuid.UUID `json:"id"`
+	VendorName                 string    `json:"vendor_name"`
+	EntityType                 *string   `json:"entity_type,omitempty"`
+	Nib                        *string   `json:"nib,omitempty"`
+	Npwp                       *string   `json:"npwp,omitempty"`
+	RegisteredAddress          *string   `json:"registered_address,omitempty"`
+	OperationalAddress         *string   `json:"operational_address,omitempty"`
+	Website                    *string   `json:"website,omitempty"`
+	CompanyEmail               string    `json:"company_email"`
+	CompanyPhone               *string   `json:"company_phone,omitempty"`
+	YearEstablished            *int32    `json:"year_established,omitempty"`
+	EmployeeCount              *int32    `json:"employee_count,omitempty"`
+	ServiceCoverageArea        *string   `json:"service_coverage_area,omitempty"`
+	Status                     string    `json:"status"`
+	EmailVerified              bool      `json:"email_verified"`
+	CumulativePerformanceScore *float64  `json:"cumulative_performance_score,omitempty"`
+	RiskScore                  *int32    `json:"risk_score,omitempty"`
+	RiskLevel                  *string   `json:"risk_level,omitempty"`
+	CreatedAt                  time.Time `json:"created_at"`
+	UpdatedAt                  time.Time `json:"updated_at"`
 }
 
 type ContactResponse struct {
@@ -260,6 +264,7 @@ type BankAccountResponse struct {
 	Currency           string    `json:"currency"`
 	Branch             *string   `json:"branch,omitempty"`
 	VerificationStatus string    `json:"verification_status"`
+	RejectionReason    *string   `json:"rejection_reason,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }
 
@@ -268,9 +273,11 @@ type DocumentResponse struct {
 	VendorID           uuid.UUID `json:"vendor_id"`
 	DocumentType       string    `json:"document_type"`
 	FileID             uuid.UUID `json:"file_id"`
+	FileName           *string   `json:"file_name,omitempty"`
 	IssueDate          *string   `json:"issue_date,omitempty"`
 	ExpiryDate         *string   `json:"expiry_date,omitempty"`
 	VerificationStatus string    `json:"verification_status"`
+	RejectionReason    *string   `json:"rejection_reason,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }
 
@@ -331,17 +338,39 @@ type Service interface {
 	FindDuplicateCandidates(ctx context.Context, input DuplicateCheckInput) ([]DuplicateCandidateResponse, error)
 }
 
+// UserCreator creates a user account for a newly registered vendor.
+type UserCreator interface {
+	CreateVendorUser(ctx context.Context, email, passwordHash, vendorID string) error
+}
+
 // --- Service Implementation ---
 
 type service struct {
 	repo          Repository
 	encryptionKey string
+	hashPassword  func(password string) (string, error)
+	userCreator   UserCreator
 }
 
-func NewService(repo Repository, encryptionKey string) Service {
-	return &service{
+func NewService(repo Repository, encryptionKey string, opts ...ServiceOption) Service {
+	s := &service{
 		repo:          repo,
 		encryptionKey: encryptionKey,
+	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// ServiceOption configures optional dependencies for the vendor service.
+type ServiceOption func(*service)
+
+// WithUserCreator sets the user creator for vendor registration.
+func WithUserCreator(uc UserCreator, hashFn func(string) (string, error)) ServiceOption {
+	return func(s *service) {
+		s.userCreator = uc
+		s.hashPassword = hashFn
 	}
 }
 
@@ -379,6 +408,23 @@ func (s *service) Register(ctx context.Context, input RegisterVendorInput) (*Ven
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating vendor: %w", err)
+	}
+
+	// Create vendor user account if user creator is configured
+	if s.userCreator != nil && s.hashPassword != nil && input.Password != "" {
+		hashedPassword, hashErr := s.hashPassword(input.Password)
+		if hashErr != nil {
+			return nil, fmt.Errorf("hashing password: %w", hashErr)
+		}
+		if ucErr := s.userCreator.CreateVendorUser(ctx, input.CompanyEmail, hashedPassword, vendor.ID.String()); ucErr != nil {
+			return nil, fmt.Errorf("creating vendor user account: %w", ucErr)
+		}
+		log.Info().Str("vendor_id", vendor.ID.String()).Str("email", input.CompanyEmail).Msg("vendor user account created")
+	}
+
+	// Auto-verify email in development (no SMTP configured)
+	if err := s.repo.VerifyVendorEmail(ctx, vendor.ID); err != nil {
+		log.Warn().Err(err).Str("vendor_id", vendor.ID.String()).Msg("failed to auto-verify email")
 	}
 
 	log.Info().Str("vendor_id", vendor.ID.String()).Str("email", input.CompanyEmail).Msg("vendor registered")
@@ -437,7 +483,7 @@ func (s *service) GetVendorDetail(ctx context.Context, vendorID uuid.UUID) (*Ven
 	if err != nil {
 		return nil, fmt.Errorf("listing bank accounts: %w", err)
 	}
-	documents, err := s.repo.ListVendorDocuments(ctx, vendorID)
+	documents, err := s.repo.ListVendorDocumentDetails(ctx, vendorID)
 	if err != nil {
 		return nil, fmt.Errorf("listing documents: %w", err)
 	}
@@ -452,10 +498,10 @@ func (s *service) GetVendorDetail(ctx context.Context, vendorID uuid.UUID) (*Ven
 		detail.Contacts = append(detail.Contacts, *toContactResponse(contact))
 	}
 	for _, account := range bankAccounts {
-		detail.BankAccounts = append(detail.BankAccounts, *toBankAccountResponse(account, ""))
+		detail.BankAccounts = append(detail.BankAccounts, *s.toBankAccountResponse(account, ""))
 	}
 	for _, document := range documents {
-		detail.Documents = append(detail.Documents, *toDocumentResponse(document))
+		detail.Documents = append(detail.Documents, *toDocumentDetailResponse(document))
 	}
 	return detail, nil
 }
@@ -677,7 +723,7 @@ func (s *service) AddBankAccount(ctx context.Context, vendorID uuid.UUID, caller
 		return nil, fmt.Errorf("creating bank account: %w", err)
 	}
 
-	return toBankAccountResponse(account, input.AccountNumber), nil
+	return s.toBankAccountResponse(account, input.AccountNumber), nil
 }
 
 func (s *service) UpdateBankAccount(ctx context.Context, vendorID uuid.UUID, callerVendorID uuid.UUID, accountID uuid.UUID, input AddBankAccountInput) (*BankAccountResponse, error) {
@@ -713,7 +759,7 @@ func (s *service) UpdateBankAccount(ctx context.Context, vendorID uuid.UUID, cal
 	if err != nil {
 		return nil, fmt.Errorf("updating bank account: %w", err)
 	}
-	return toBankAccountResponse(account, input.AccountNumber), nil
+	return s.toBankAccountResponse(account, input.AccountNumber), nil
 }
 
 func (s *service) DeleteBankAccount(ctx context.Context, vendorID uuid.UUID, callerVendorID uuid.UUID, accountID uuid.UUID) error {
@@ -881,7 +927,7 @@ func (s *service) ReviewBankAccount(ctx context.Context, vendorID uuid.UUID, acc
 	if err != nil {
 		return nil, fmt.Errorf("getting reviewed bank account: %w", err)
 	}
-	return toBankAccountResponse(updated, ""), nil
+	return s.toBankAccountResponse(updated, ""), nil
 }
 
 // Submit submits the vendor for review with completeness validation.
@@ -1231,6 +1277,14 @@ func fromPgInt4(i pgtype.Int4) *int32 {
 	return &i.Int32
 }
 
+func fromPgNumericFloat64(n pgtype.Numeric) *float64 {
+	value, err := n.Float64Value()
+	if err != nil || !value.Valid {
+		return nil
+	}
+	return &value.Float64
+}
+
 func maskAccountNumber(acctNum string) string {
 	if len(acctNum) <= 4 {
 		return "****"
@@ -1238,25 +1292,47 @@ func maskAccountNumber(acctNum string) string {
 	return "****" + acctNum[len(acctNum)-4:]
 }
 
+func isLikelyPlainAccountNumber(data []byte) bool {
+	if len(data) == 0 || len(data) > 50 {
+		return false
+	}
+
+	hasDigit := false
+	for _, char := range data {
+		if char >= '0' && char <= '9' {
+			hasDigit = true
+			continue
+		}
+		if char == ' ' || char == '-' {
+			continue
+		}
+		return false
+	}
+	return hasDigit
+}
+
 func toVendorResponse(v db.Vendor) *VendorResponse {
 	return &VendorResponse{
-		ID:                  v.ID,
-		VendorName:          v.VendorName,
-		EntityType:          fromPgText(v.EntityType),
-		Nib:                 fromPgText(v.Nib),
-		Npwp:                fromPgText(v.Npwp),
-		RegisteredAddress:   fromPgText(v.RegisteredAddress),
-		OperationalAddress:  fromPgText(v.OperationalAddress),
-		Website:             fromPgText(v.Website),
-		CompanyEmail:        v.CompanyEmail,
-		CompanyPhone:        fromPgText(v.CompanyPhone),
-		YearEstablished:     fromPgInt4(v.YearEstablished),
-		EmployeeCount:       fromPgInt4(v.EmployeeCount),
-		ServiceCoverageArea: fromPgText(v.ServiceCoverageArea),
-		Status:              v.Status,
-		EmailVerified:       v.EmailVerified,
-		CreatedAt:           v.CreatedAt,
-		UpdatedAt:           v.UpdatedAt,
+		ID:                         v.ID,
+		VendorName:                 v.VendorName,
+		EntityType:                 fromPgText(v.EntityType),
+		Nib:                        fromPgText(v.Nib),
+		Npwp:                       fromPgText(v.Npwp),
+		RegisteredAddress:          fromPgText(v.RegisteredAddress),
+		OperationalAddress:         fromPgText(v.OperationalAddress),
+		Website:                    fromPgText(v.Website),
+		CompanyEmail:               v.CompanyEmail,
+		CompanyPhone:               fromPgText(v.CompanyPhone),
+		YearEstablished:            fromPgInt4(v.YearEstablished),
+		EmployeeCount:              fromPgInt4(v.EmployeeCount),
+		ServiceCoverageArea:        fromPgText(v.ServiceCoverageArea),
+		Status:                     v.Status,
+		EmailVerified:              v.EmailVerified,
+		CumulativePerformanceScore: fromPgNumericFloat64(v.CumulativePerformanceScore),
+		RiskScore:                  fromPgInt4(v.RiskScore),
+		RiskLevel:                  fromPgText(v.RiskLevel),
+		CreatedAt:                  v.CreatedAt,
+		UpdatedAt:                  v.UpdatedAt,
 	}
 }
 
@@ -1273,16 +1349,26 @@ func toContactResponse(c db.VendorContact) *ContactResponse {
 	}
 }
 
-func toBankAccountResponse(a db.VendorBankAccount, plainAcctNum string) *BankAccountResponse {
+func (s *service) toBankAccountResponse(a db.VendorBankAccount, plainAcctNum string) *BankAccountResponse {
+	accountNumber := plainAcctNum
+	if accountNumber == "" {
+		if decrypted, err := s.decryptData(a.AccountNumberEncrypted); err == nil {
+			accountNumber = string(decrypted)
+		} else if isLikelyPlainAccountNumber(a.AccountNumberEncrypted) {
+			accountNumber = string(a.AccountNumberEncrypted)
+		}
+	}
+
 	return &BankAccountResponse{
 		ID:                 a.ID,
 		VendorID:           a.VendorID,
 		BankName:           a.BankName,
-		AccountNumberMask:  maskAccountNumber(plainAcctNum),
+		AccountNumberMask:  maskAccountNumber(accountNumber),
 		HolderName:         a.HolderName,
 		Currency:           a.Currency,
 		Branch:             fromPgText(a.Branch),
 		VerificationStatus: a.VerificationStatus,
+		RejectionReason:    fromPgText(a.RejectionReason),
 		CreatedAt:          a.CreatedAt,
 	}
 }
@@ -1294,6 +1380,29 @@ func toDocumentResponse(d db.VendorDocument) *DocumentResponse {
 		DocumentType:       d.DocumentType,
 		FileID:             d.FileID,
 		VerificationStatus: d.VerificationStatus,
+		RejectionReason:    fromPgText(d.RejectionReason),
+		CreatedAt:          d.CreatedAt,
+	}
+	if d.IssueDate.Valid {
+		s := d.IssueDate.Time.Format("2006-01-02")
+		resp.IssueDate = &s
+	}
+	if d.ExpiryDate.Valid {
+		s := d.ExpiryDate.Time.Format("2006-01-02")
+		resp.ExpiryDate = &s
+	}
+	return resp
+}
+
+func toDocumentDetailResponse(d db.ListVendorDocumentDetailsRow) *DocumentResponse {
+	resp := &DocumentResponse{
+		ID:                 d.ID,
+		VendorID:           d.VendorID,
+		DocumentType:       d.DocumentType,
+		FileID:             d.FileID,
+		FileName:           fromPgText(d.OriginalName),
+		VerificationStatus: d.VerificationStatus,
+		RejectionReason:    fromPgText(d.RejectionReason),
 		CreatedAt:          d.CreatedAt,
 	}
 	if d.IssueDate.Valid {

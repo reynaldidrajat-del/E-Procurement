@@ -27,6 +27,8 @@ export interface PurchaseRequest extends BaseEntity {
   submittedBy: string | undefined;
   submittedAt: string | undefined;
   createdBy: string;
+  boqLines?: PRBOQLine[] | undefined;
+  addendumLines?: PRAddendumLine[] | undefined;
 }
 
 export interface PRLineItem {
@@ -40,6 +42,36 @@ export interface PRLineItem {
   estimatedUnitPrice: number;
   estimatedTotal: number;
   sortOrder: number;
+  createdAt: string;
+}
+
+export interface PRBOQLine {
+  id: string;
+  prId: string;
+  wbsId: string;
+  boqLineId: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  createdAt: string;
+}
+
+export type PRAddendumType = 'addition' | 'reduction';
+
+export interface PRAddendumLine {
+  id: string;
+  prId: string;
+  boqLineId?: string | undefined;
+  type: PRAddendumType;
+  itemDescription: string;
+  originalQuantity?: number | undefined;
+  adjustedQuantity: number;
+  originalUnitPrice?: number | undefined;
+  adjustedUnitPrice: number;
+  originalValue?: number | undefined;
+  adjustedValue: number;
+  reason: string;
+  createdBy: string;
   createdAt: string;
 }
 
@@ -65,6 +97,25 @@ export interface CreatePRRequest {
   description?: string | undefined;
   priority?: PRPriority | undefined;
   requiredDate?: string | undefined;
+  wbsItems?: PRBOQSelectionRequest[] | undefined;
+  addendumItems?: PRAddendumRequest[] | undefined;
+}
+
+export interface PRBOQSelectionRequest {
+  wbsId: string;
+  boqLineId: string;
+  quantity: number;
+}
+
+export interface PRAddendumRequest {
+  type: PRAddendumType;
+  boqLineId?: string | undefined;
+  itemDescription: string;
+  originalQuantity?: number | undefined;
+  adjustedQuantity: number;
+  originalUnitPrice?: number | undefined;
+  adjustedUnitPrice: number;
+  reason: string;
 }
 
 export interface AddLineItemsRequest {

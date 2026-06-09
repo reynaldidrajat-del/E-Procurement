@@ -47,6 +47,7 @@ type Repository interface {
 	GetVendorDocumentByID(ctx context.Context, id uuid.UUID) (db.VendorDocument, error)
 	UpdateDocumentVerification(ctx context.Context, arg db.UpdateDocumentVerificationParams) error
 	DeleteVendorDocument(ctx context.Context, id uuid.UUID) error
+	ListVendorDocumentDetails(ctx context.Context, vendorID uuid.UUID) ([]db.ListVendorDocumentDetailsRow, error)
 	ListVendorDocuments(ctx context.Context, vendorID uuid.UUID) ([]db.VendorDocument, error)
 }
 
@@ -174,6 +175,10 @@ func (r *repository) UpdateDocumentVerification(ctx context.Context, arg db.Upda
 
 func (r *repository) DeleteVendorDocument(ctx context.Context, id uuid.UUID) error {
 	return r.queries.DeleteVendorDocument(ctx, id)
+}
+
+func (r *repository) ListVendorDocumentDetails(ctx context.Context, vendorID uuid.UUID) ([]db.ListVendorDocumentDetailsRow, error) {
+	return r.queries.ListVendorDocumentDetails(ctx, vendorID)
 }
 
 func (r *repository) ListVendorDocuments(ctx context.Context, vendorID uuid.UUID) ([]db.VendorDocument, error) {

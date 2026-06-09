@@ -1,3 +1,4 @@
 export { apiClient, setTokens, clearTokens, hasStoredTokens } from './client';
-export { getApiErrorMessage, logFrontendError, normalizeApiError } from './errors';
+export { getApiErrorMessage, isApiNotFoundError, logFrontendError, normalizeApiError } from './errors';
+export { normalizeApiArray } from './response';
 export type { NormalizedApiError } from './errors';

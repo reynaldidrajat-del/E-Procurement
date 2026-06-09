@@ -166,6 +166,25 @@ SELECT * FROM vendor_documents WHERE id = $1;
 -- name: ListVendorDocuments :many
 SELECT * FROM vendor_documents WHERE vendor_id = $1 ORDER BY created_at;
 
+-- name: ListVendorDocumentDetails :many
+SELECT
+    vd.id,
+    vd.vendor_id,
+    vd.document_type,
+    vd.file_id,
+    vd.issue_date,
+    vd.expiry_date,
+    vd.verification_status,
+    vd.rejection_reason,
+    vd.verified_by,
+    vd.verified_at,
+    vd.created_at,
+    f.original_name
+FROM vendor_documents vd
+LEFT JOIN files f ON f.id = vd.file_id
+WHERE vd.vendor_id = $1
+ORDER BY vd.created_at;
+
 -- name: CreateVendorDocument :one
 INSERT INTO vendor_documents (vendor_id, document_type, file_id, issue_date, expiry_date)
 VALUES ($1, $2, $3, $4, $5)

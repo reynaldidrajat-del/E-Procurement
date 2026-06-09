@@ -22,12 +22,14 @@ var (
 )
 
 type ListInput struct {
-	Search      string
-	Category    string
-	Subcategory string
-	Active      string
-	Page        int
-	PerPage     int
+	Search           string
+	Category         string
+	Subcategory      string
+	Active           string
+	Page             int
+	PerPage          int
+	searchTerms      []string
+	aliasSearchTerms []string
 }
 
 type CreateMaterialInput struct {
@@ -181,13 +183,86 @@ func normalizeListInput(input ListInput) ListInput {
 		perPage = maxPerPage
 	}
 
+	searchTerms := normalizeSearchTerms(input.Search)
+
 	return ListInput{
-		Search:      strings.TrimSpace(input.Search),
-		Category:    strings.TrimSpace(input.Category),
-		Subcategory: strings.TrimSpace(input.Subcategory),
-		Active:      strings.TrimSpace(input.Active),
-		Page:        page,
-		PerPage:     perPage,
+		Search:           strings.TrimSpace(input.Search),
+		Category:         strings.TrimSpace(input.Category),
+		Subcategory:      strings.TrimSpace(input.Subcategory),
+		Active:           strings.TrimSpace(input.Active),
+		Page:             page,
+		PerPage:          perPage,
+		searchTerms:      searchTerms.broad,
+		aliasSearchTerms: searchTerms.aliases,
+	}
+}
+
+var materialSearchAliases = map[string][]string{
+	"atap":    {"roof", "roofing"},
+	"baja":    {"steel"},
+	"bata":    {"brick"},
+	"besi":    {"rebar", "steel", "reinforcement"},
+	"beton":   {"concrete"},
+	"cat":     {"paint"},
+	"genset":  {"generator"},
+	"jendela": {"window"},
+	"kabel":   {"cable"},
+	"kaca":    {"glass"},
+	"keramik": {"tile"},
+	"lampu":   {"lamp", "light", "lighting"},
+	"pasir":   {"sand", "fine aggregate"},
+	"pintu":   {"door"},
+	"pipa":    {"pipe"},
+	"plafon":  {"ceiling"},
+	"pompa":   {"pump"},
+	"semen":   {"cement", "cementitious"},
+}
+
+type materialSearchTerms struct {
+	broad   []string
+	aliases []string
+}
+
+func normalizeSearchTerms(search string) materialSearchTerms {
+	trimmed := strings.ToLower(strings.TrimSpace(search))
+	if trimmed == "" {
+		return materialSearchTerms{
+			broad:   []string{},
+			aliases: []string{},
+		}
+	}
+
+	broadTerms := make([]string, 0, 1)
+	aliasTerms := make([]string, 0, 4)
+	seenBroadTerms := make(map[string]struct{})
+	seenAliasTerms := make(map[string]struct{})
+	addTerm := func(terms *[]string, seen map[string]struct{}, term string) {
+		normalized := strings.TrimSpace(term)
+		if normalized == "" {
+			return
+		}
+		if _, exists := seen[normalized]; exists {
+			return
+		}
+		seen[normalized] = struct{}{}
+		*terms = append(*terms, normalized)
+	}
+
+	addTerm(&broadTerms, seenBroadTerms, trimmed)
+	for _, word := range strings.Fields(trimmed) {
+		aliases, exists := materialSearchAliases[word]
+		if !exists {
+			continue
+		}
+
+		for _, alias := range aliases {
+			addTerm(&aliasTerms, seenAliasTerms, alias)
+		}
+	}
+
+	return materialSearchTerms{
+		broad:   broadTerms,
+		aliases: aliasTerms,
 	}
 }
 

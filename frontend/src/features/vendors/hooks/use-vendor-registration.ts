@@ -14,12 +14,13 @@ export function useRegisterVendor() {
         {
           vendor_name: data.vendorName,
           company_email: data.companyEmail,
+          password: data.password,
         },
       );
       return response.data.data;
     },
     onSuccess: () => {
-      navigate('/vendor-portal/verify-email');
+      navigate('/login', { state: { message: 'Registration successful! Please login with your credentials.' } });
     },
   });
 }

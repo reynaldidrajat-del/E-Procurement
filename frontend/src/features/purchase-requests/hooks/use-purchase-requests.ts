@@ -81,6 +81,21 @@ export function useCreatePR() {
           description: data.description ?? '',
           priority: data.priority ?? 'normal',
           required_date: data.requiredDate ?? '',
+          wbs_items: (data.wbsItems ?? []).map((item) => ({
+            wbs_id: item.wbsId,
+            boq_line_id: item.boqLineId,
+            quantity: item.quantity,
+          })),
+          addendum_items: (data.addendumItems ?? []).map((item) => ({
+            type: item.type,
+            boq_line_id: item.boqLineId ?? '',
+            item_description: item.itemDescription,
+            original_quantity: item.originalQuantity,
+            adjusted_quantity: item.adjustedQuantity,
+            original_unit_price: item.originalUnitPrice,
+            adjusted_unit_price: item.adjustedUnitPrice,
+            reason: item.reason,
+          })),
         },
       );
       return response.data.data;

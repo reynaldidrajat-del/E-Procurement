@@ -372,6 +372,27 @@ func (m *mockRepository) DeleteVendorDocument(ctx context.Context, id uuid.UUID)
 	return pgx.ErrNoRows
 }
 
+func (m *mockRepository) ListVendorDocumentDetails(ctx context.Context, vendorID uuid.UUID) ([]db.ListVendorDocumentDetailsRow, error) {
+	docs := m.documents[vendorID]
+	rows := make([]db.ListVendorDocumentDetailsRow, 0, len(docs))
+	for _, doc := range docs {
+		rows = append(rows, db.ListVendorDocumentDetailsRow{
+			ID:                 doc.ID,
+			VendorID:           doc.VendorID,
+			DocumentType:       doc.DocumentType,
+			FileID:             doc.FileID,
+			IssueDate:          doc.IssueDate,
+			ExpiryDate:         doc.ExpiryDate,
+			VerificationStatus: doc.VerificationStatus,
+			RejectionReason:    doc.RejectionReason,
+			VerifiedBy:         doc.VerifiedBy,
+			VerifiedAt:         doc.VerifiedAt,
+			CreatedAt:          doc.CreatedAt,
+		})
+	}
+	return rows, nil
+}
+
 func (m *mockRepository) ListVendorDocuments(ctx context.Context, vendorID uuid.UUID) ([]db.VendorDocument, error) {
 	return m.documents[vendorID], nil
 }
@@ -441,9 +462,14 @@ func TestVerifyEmail_Success(t *testing.T) {
 	}
 	result, _ := svc.Register(ctx, input)
 
-	// Get the token from the stored vendor
+	// Register auto-verifies in dev mode (clears token), so re-set the token
+	// to simulate a pending verification state.
+	token := "test-verification-token"
 	vendor := repo.vendors[result.ID]
-	token := vendor.EmailVerificationToken.String
+	vendor.EmailVerified = false
+	vendor.EmailVerificationToken = pgtype.Text{String: token, Valid: true}
+	vendor.EmailVerificationExpiresAt = pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
+	repo.vendors[result.ID] = vendor
 
 	err := svc.VerifyEmail(ctx, result.ID, VerifyEmailInput{Token: token})
 	if err != nil {

@@ -29,7 +29,7 @@ const (
 	lockoutDuration   = 15 * time.Minute
 
 	// Session defaults
-	defaultSessionTTL = 30 * time.Minute
+	defaultSessionTTL = 2 * time.Hour
 
 	// TOTP settings
 	totpPeriod = 30
@@ -247,8 +247,14 @@ func (s *service) RefreshToken(ctx context.Context, req RefreshRequest) (*Refres
 		return nil, ErrInvalidToken
 	}
 
-	// Delete old refresh token
-	_ = s.repo.DeleteRefreshToken(ctx, claims.ID)
+	sessionID := claims.Subject // Reuse the session ID
+	sessionUserID, err := s.repo.GetSession(ctx, sessionID)
+	if err != nil {
+		return nil, ErrSessionNotFound
+	}
+	if sessionUserID != claims.UserID.String() {
+		return nil, ErrInvalidToken
+	}
 
 	// Get user to ensure they're still active
 	user, err := s.repo.GetUserByID(ctx, claims.UserID)
@@ -256,8 +262,10 @@ func (s *service) RefreshToken(ctx context.Context, req RefreshRequest) (*Refres
 		return nil, ErrInvalidToken
 	}
 
-	// Generate new tokens
-	sessionID := claims.Subject // Reuse the session ID
+	if err := s.repo.RefreshSession(ctx, sessionID, s.sessionTTL); err != nil {
+		return nil, ErrSessionNotFound
+	}
+
 	accessToken, err := s.generateAccessToken(user, sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate access token: %w", err)
@@ -268,8 +276,8 @@ func (s *service) RefreshToken(ctx context.Context, req RefreshRequest) (*Refres
 		return nil, fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 
-	// Refresh session TTL
-	_ = s.repo.RefreshSession(ctx, sessionID, s.sessionTTL)
+	// Delete old refresh token after the replacement has been created.
+	_ = s.repo.DeleteRefreshToken(ctx, claims.ID)
 
 	return &RefreshResponse{
 		AccessToken:  accessToken,

@@ -73,6 +73,7 @@ func NewRepository(db *pgxpool.Pool) Repository {
 
 func (r *repository) ListMaterials(ctx context.Context, input ListInput) ([]materialRecord, int64, error) {
 	offset := (input.Page - 1) * input.PerPage
+	searchTerms, aliasSearchTerms := normalizedInputSearchTerms(input)
 
 	total, err := r.countMaterials(ctx, input)
 	if err != nil {
@@ -96,23 +97,40 @@ func (r *repository) ListMaterials(ctx context.Context, input ListInput) ([]mate
 			created_at,
 			updated_at
 		FROM master_materials
-		WHERE ($1 = '' OR (
-				material_code ILIKE '%' || $1 || '%'
-				OR category ILIKE '%' || $1 || '%'
-				OR subcategory ILIKE '%' || $1 || '%'
-				OR material_name ILIKE '%' || $1 || '%'
-				OR specification ILIKE '%' || $1 || '%'
-			))
-			AND ($2 = '' OR category = $2)
-			AND ($3 = '' OR subcategory = $3)
+		WHERE (
+				cardinality($1::text[]) = 0
+				AND cardinality($2::text[]) = 0
+				OR EXISTS (
+					SELECT 1
+					FROM unnest($1::text[]) AS search_terms(term)
+					WHERE material_code ILIKE '%' || search_terms.term || '%'
+						OR category ILIKE '%' || search_terms.term || '%'
+						OR subcategory ILIKE '%' || search_terms.term || '%'
+						OR material_name ILIKE '%' || search_terms.term || '%'
+						OR specification ILIKE '%' || search_terms.term || '%'
+				)
+				OR EXISTS (
+					SELECT 1
+					FROM unnest($2::text[]) AS alias_terms(term)
+					WHERE (
+						material_code || ' ' ||
+						category || ' ' ||
+						subcategory || ' ' ||
+						material_name || ' ' ||
+						specification
+					) ~* ('(^|[^[:alnum:]])' || alias_terms.term || '([^[:alnum:]]|$)')
+				)
+			)
+			AND ($3 = '' OR category = $3)
+			AND ($4 = '' OR subcategory = $4)
 			AND (
-				$4 = ''
-				OR ($4 = 'active' AND is_active = true)
-				OR ($4 = 'inactive' AND is_active = false)
+				$5 = ''
+				OR ($5 = 'active' AND is_active = true)
+				OR ($5 = 'inactive' AND is_active = false)
 			)
 		ORDER BY category, subcategory, material_name
-		LIMIT $5 OFFSET $6
-	`, input.Search, input.Category, input.Subcategory, input.Active, input.PerPage, offset)
+		LIMIT $6 OFFSET $7
+	`, searchTerms, aliasSearchTerms, input.Category, input.Subcategory, input.Active, input.PerPage, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -273,25 +291,51 @@ func (r *repository) GetStats(ctx context.Context) (*StatsResponse, error) {
 
 func (r *repository) countMaterials(ctx context.Context, input ListInput) (int64, error) {
 	var total int64
+	searchTerms, aliasSearchTerms := normalizedInputSearchTerms(input)
 	err := r.db.QueryRow(ctx, `
 		SELECT COUNT(*)
 		FROM master_materials
-		WHERE ($1 = '' OR (
-				material_code ILIKE '%' || $1 || '%'
-				OR category ILIKE '%' || $1 || '%'
-				OR subcategory ILIKE '%' || $1 || '%'
-				OR material_name ILIKE '%' || $1 || '%'
-				OR specification ILIKE '%' || $1 || '%'
-			))
-			AND ($2 = '' OR category = $2)
-			AND ($3 = '' OR subcategory = $3)
-			AND (
-				$4 = ''
-				OR ($4 = 'active' AND is_active = true)
-				OR ($4 = 'inactive' AND is_active = false)
+		WHERE (
+				cardinality($1::text[]) = 0
+				AND cardinality($2::text[]) = 0
+				OR EXISTS (
+					SELECT 1
+					FROM unnest($1::text[]) AS search_terms(term)
+					WHERE material_code ILIKE '%' || search_terms.term || '%'
+						OR category ILIKE '%' || search_terms.term || '%'
+						OR subcategory ILIKE '%' || search_terms.term || '%'
+						OR material_name ILIKE '%' || search_terms.term || '%'
+						OR specification ILIKE '%' || search_terms.term || '%'
+				)
+				OR EXISTS (
+					SELECT 1
+					FROM unnest($2::text[]) AS alias_terms(term)
+					WHERE (
+						material_code || ' ' ||
+						category || ' ' ||
+						subcategory || ' ' ||
+						material_name || ' ' ||
+						specification
+					) ~* ('(^|[^[:alnum:]])' || alias_terms.term || '([^[:alnum:]]|$)')
+				)
 			)
-	`, input.Search, input.Category, input.Subcategory, input.Active).Scan(&total)
+			AND ($3 = '' OR category = $3)
+			AND ($4 = '' OR subcategory = $4)
+			AND (
+				$5 = ''
+				OR ($5 = 'active' AND is_active = true)
+				OR ($5 = 'inactive' AND is_active = false)
+			)
+	`, searchTerms, aliasSearchTerms, input.Category, input.Subcategory, input.Active).Scan(&total)
 	return total, err
+}
+
+func normalizedInputSearchTerms(input ListInput) ([]string, []string) {
+	if input.searchTerms != nil || input.aliasSearchTerms != nil {
+		return input.searchTerms, input.aliasSearchTerms
+	}
+	searchTerms := normalizeSearchTerms(input.Search)
+	return searchTerms.broad, searchTerms.aliases
 }
 
 func scanMaterial(row pgx.Row) (materialRecord, error) {

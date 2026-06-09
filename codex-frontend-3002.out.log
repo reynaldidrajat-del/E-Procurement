@@ -1,0 +1,25 @@
+
+> e-procurement-frontend@0.1.0 dev
+> vite --host 0.0.0.0 --port 3002
+
+
+  [32m[1mVITE[22m v6.0.5[39m  [2mready in [0m[1m433[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m3002[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://192.168.34.48:[1m3002[22m/[39m
+[2m4:16:35 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/purchase-requests/components/create-pr-form.tsx, /src/styles/globals.css[22m
+[2m4:16:35 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/purchase-requests/components/create-pr-form.tsx, /src/styles/globals.css[22m
+[2m4:17:09 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/purchase-requests/components/create-pr-form.tsx, /src/styles/globals.css[22m
+[2m4:17:20 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/purchase-requests/components/create-pr-form.tsx, /src/styles/globals.css[22m
+[2m4:17:48 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/purchase-requests/components/create-pr-form.tsx, /src/styles/globals.css[22m
+[2m4:25:09 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/purchase-requests/components/create-pr-form.tsx, /src/styles/globals.css[22m
+[2m4:39:50 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/styles/globals.css, /src/features/projects/components/create-project-form.tsx, /src/features/projects/components/edit-project-form.tsx, /src/features/projects/components/wbs-form.tsx, /src/features/projects/components/cost-code-form.tsx, /src/features/projects/components/budget-lock-form.tsx[22m
+[2m4:40:17 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/components/create-project-form.tsx, /src/styles/globals.css[22m
+[2m4:40:52 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/components/create-project-form.tsx, /src/styles/globals.css[22m
+[2m4:41:00 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/pages/projects-page.tsx, /src/styles/globals.css[22m
+[2m4:41:15 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/components/edit-project-form.tsx, /src/styles/globals.css[22m
+[2m4:41:29 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/components/project-budget-dashboard.tsx, /src/styles/globals.css[22m
+[2m4:42:00 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/pages/project-detail-page.tsx, /src/styles/globals.css[22m
+[2m4:42:28 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/pages/project-detail-page.tsx, /src/styles/globals.css[22m
+[2m4:42:55 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/components/project-budget-form.tsx, /src/styles/globals.css[22m
+[2m4:44:23 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/features/projects/components/project-budget-form.tsx, /src/styles/globals.css[22m

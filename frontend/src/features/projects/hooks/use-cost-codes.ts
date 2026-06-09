@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
+import { apiClient, normalizeApiArray } from '@/lib/api';
 import type { ApiResponse } from '@/types';
 import type { CostCode, CreateCostCodeRequest } from '../types';
 
@@ -10,11 +10,11 @@ export function useCostCodes(projectId: string, category?: string) {
     queryKey: [COST_CODES_QUERY_KEY, projectId, category],
     queryFn: async () => {
       const params = category ? { category } : undefined;
-      const response = await apiClient.get<ApiResponse<CostCode[]>>(
+      const response = await apiClient.get<ApiResponse<CostCode[] | null>>(
         `/projects/${projectId}/cost-codes`,
         { params },
       );
-      return response.data.data;
+      return normalizeApiArray(response.data.data);
     },
     enabled: !!projectId,
   });

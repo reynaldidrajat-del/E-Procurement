@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
+import { apiClient, normalizeApiArray } from '@/lib/api';
 import type { ApiResponse } from '@/types';
 import type {
   Vendor,
@@ -26,6 +26,12 @@ const REQUIRED_VENDOR_DOCUMENTS: ReadonlyArray<{ type: DocumentType; label: stri
   { type: 'npwp', label: 'NPWP' },
   { type: 'bank_statement', label: 'Bank Statement' },
 ];
+
+type VendorDetailResponse = Omit<VendorDetail, 'contacts' | 'bankAccounts' | 'documents'> & {
+  contacts?: VendorContact[] | null;
+  bankAccounts?: VendorBankAccount[] | null;
+  documents?: VendorDocument[] | null;
+};
 
 interface UploadedFileResponse {
   id?: string;
@@ -106,9 +112,18 @@ function normalizeBankAccount(account: VendorBankAccount): VendorBankAccount {
   };
 }
 
+function normalizeVendorDetail(detail: VendorDetailResponse): VendorDetail {
+  return {
+    ...detail,
+    contacts: normalizeApiArray(detail.contacts),
+    bankAccounts: normalizeApiArray(detail.bankAccounts).map(normalizeBankAccount),
+    documents: normalizeApiArray(detail.documents),
+  };
+}
+
 async function getVendorDetail(vendorId: string): Promise<VendorDetail> {
-  const response = await apiClient.get<ApiResponse<VendorDetail>>(`/vendors/${vendorId}`);
-  return response.data.data;
+  const response = await apiClient.get<ApiResponse<VendorDetailResponse>>(`/vendors/${vendorId}`);
+  return normalizeVendorDetail(response.data.data);
 }
 
 function invalidateVendorProfileQueries(queryClient: ReturnType<typeof useQueryClient>, vendorId: string) {
@@ -206,7 +221,7 @@ export function useVendorBankAccounts(vendorId: string) {
     queryKey: [BANK_ACCOUNTS_QUERY_KEY, vendorId],
     queryFn: async () => {
       const vendor = await getVendorDetail(vendorId);
-      return vendor.bankAccounts.map(normalizeBankAccount);
+      return vendor.bankAccounts;
     },
     enabled: !!vendorId,
   });

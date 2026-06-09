@@ -1,5 +1,17 @@
 import { z } from 'zod';
 
+const optionalPositiveNumber = z.preprocess((value) => {
+  if (value === '' || value === null || value === undefined) {
+    return undefined;
+  }
+  if (typeof value === 'number' && Number.isNaN(value)) {
+    return undefined;
+  }
+  return value;
+}, z.number({
+  invalid_type_error: 'Initial budget must be a number',
+}).gt(0, 'Initial budget must be greater than zero').optional());
+
 export const createProjectSchema = z.object({
   projectCode: z
     .string()
@@ -13,9 +25,12 @@ export const createProjectSchema = z.object({
   location: z.string().max(500, 'Location must not exceed 500 characters').optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  status: z.enum(['draft', 'active', 'on_hold', 'completed', 'cancelled'], {
-    required_error: 'Status is required',
-  }),
+  status: z.literal('draft'),
+  initialBudgetAmount: optionalPositiveNumber,
+  budgetCurrency: z
+    .string()
+    .length(3, 'Budget currency must be exactly 3 characters')
+    .regex(/^[A-Z]{3}$/, 'Budget currency must be a valid 3-letter ISO code'),
 });
 
 export type CreateProjectFormValues = z.infer<typeof createProjectSchema>;

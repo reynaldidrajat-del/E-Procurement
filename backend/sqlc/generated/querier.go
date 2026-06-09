@@ -385,6 +385,7 @@ type Querier interface {
 	ListVariationOrdersByStatus(ctx context.Context, arg ListVariationOrdersByStatusParams) ([]VariationOrder, error)
 	ListVendorBankAccounts(ctx context.Context, vendorID uuid.UUID) ([]VendorBankAccount, error)
 	ListVendorContacts(ctx context.Context, vendorID uuid.UUID) ([]VendorContact, error)
+	ListVendorDocumentDetails(ctx context.Context, vendorID uuid.UUID) ([]ListVendorDocumentDetailsRow, error)
 	ListVendorDocuments(ctx context.Context, vendorID uuid.UUID) ([]VendorDocument, error)
 	ListVendors(ctx context.Context, arg ListVendorsParams) ([]Vendor, error)
 	ListVendorsByStatus(ctx context.Context, arg ListVendorsByStatusParams) ([]Vendor, error)

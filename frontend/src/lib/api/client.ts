@@ -11,6 +11,10 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
+interface AuthRetryRequestConfig extends InternalAxiosRequestConfig {
+  _authRetry?: boolean;
+}
+
 function toCamelKey(key: string): string {
   return key.replace(/_([a-z])/g, (_, char: string) => char.toUpperCase());
 }
@@ -111,6 +115,20 @@ function processQueue(error: unknown, token: string | null = null): void {
   failedQueue = [];
 }
 
+function isRefreshEndpoint(url: string | undefined): boolean {
+  return url?.includes('/auth/refresh') ?? false;
+}
+
+function isCredentialAuthEndpoint(url: string | undefined): boolean {
+  return url?.includes('/auth/login') === true || url?.includes('/auth/mfa/verify') === true;
+}
+
+function redirectToLogin(): void {
+  if (window.location.pathname !== '/login') {
+    window.location.href = '/login';
+  }
+}
+
 apiClient.interceptors.response.use(
   (response) => {
     const body = response.data as
@@ -140,18 +158,23 @@ apiClient.interceptors.response.use(
     return response;
   },
   async (error: AxiosError<ApiResponse<unknown>>) => {
-    const originalRequest = error.config;
+    const originalRequest = error.config as AuthRetryRequestConfig | undefined;
 
     if (!originalRequest || error.response?.status !== 401) {
       return Promise.reject(error);
     }
 
-    // Avoid infinite loop on refresh endpoint
-    if (originalRequest.url?.includes('/auth/refresh')) {
-      clearTokens();
-      window.location.href = '/login';
+    if (isCredentialAuthEndpoint(originalRequest.url)) {
       return Promise.reject(error);
     }
+
+    if (isRefreshEndpoint(originalRequest.url) || originalRequest._authRetry) {
+      clearTokens();
+      redirectToLogin();
+      return Promise.reject(error);
+    }
+
+    originalRequest._authRetry = true;
 
     if (isRefreshing) {
       return new Promise((resolve, reject) => {
@@ -191,7 +214,7 @@ apiClient.interceptors.response.use(
     } catch (refreshError) {
       processQueue(refreshError, null);
       clearTokens();
-      window.location.href = '/login';
+      redirectToLogin();
       return Promise.reject(refreshError);
     } finally {
       isRefreshing = false;

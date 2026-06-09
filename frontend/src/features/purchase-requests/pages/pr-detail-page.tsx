@@ -66,7 +66,9 @@ export function PRDetailPage({ prId, onBack }: PRDetailPageProps) {
   });
 
   const isEditable = canEditDocument(pr?.status);
-  const canSubmit = isEditable && (lineItems?.length ?? 0) >= 1;
+  const boqLines = pr?.boqLines ?? [];
+  const addendumLines = pr?.addendumLines ?? [];
+  const canSubmit = isEditable && ((lineItems?.length ?? 0) >= 1 || boqLines.length > 0 || addendumLines.length > 0);
   const canApprove =
     pr?.status === 'submitted' ||
     pr?.status === 'partially_approved' ||
@@ -237,6 +239,64 @@ export function PRDetailPage({ prId, onBack }: PRDetailPageProps) {
               )}
             </dl>
           </DocumentSection>
+
+          {boqLines.length > 0 && (
+            <DocumentSection
+              title="BOQ Selections"
+              description="BOQ quantities linked to this PR and included in budget validation."
+            >
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-secondary-200 text-sm">
+                  <thead>
+                    <tr className="text-left text-xs font-semibold uppercase text-secondary-500">
+                      <th className="px-3 py-2">BOQ Line</th>
+                      <th className="px-3 py-2 text-right">Qty</th>
+                      <th className="px-3 py-2 text-right">Unit Price</th>
+                      <th className="px-3 py-2 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-secondary-100">
+                    {boqLines.map((line) => (
+                      <tr key={line.id}>
+                        <td className="px-3 py-2 font-mono text-xs">{line.boqLineId}</td>
+                        <td className="px-3 py-2 text-right">{line.quantity}</td>
+                        <td className="px-3 py-2 text-right">{formatCurrency(line.unitPrice)}</td>
+                        <td className="px-3 py-2 text-right font-medium">{formatCurrency(line.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </DocumentSection>
+          )}
+
+          {addendumLines.length > 0 && (
+            <DocumentSection
+              title="PR Addendum"
+              description="Additions and reductions entered during PR creation."
+            >
+              <div className="space-y-3">
+                {addendumLines.map((line) => (
+                  <div key={line.id} className="rounded-md border border-secondary-200 p-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-medium text-secondary-900">{line.itemDescription}</div>
+                      <Badge variant={line.type === 'addition' ? 'success' : 'warning'}>
+                        {line.type}
+                      </Badge>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-secondary-600 lg:grid-cols-4">
+                      <div>Qty: {line.adjustedQuantity}</div>
+                      <div>Unit: {formatCurrency(line.adjustedUnitPrice)}</div>
+                      <div className="font-medium text-secondary-900">
+                        Impact: {formatCurrency(line.adjustedValue)}
+                      </div>
+                      <div className="truncate">Reason: {line.reason}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </DocumentSection>
+          )}
 
           <DocumentSection
             title="Product Lines"

@@ -4,6 +4,7 @@ import (
 	"context"
 	cryptoRand "crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -26,7 +27,9 @@ import (
 	"github.com/nicofx/e-procurement/backend/internal/auth"
 	"github.com/nicofx/e-procurement/backend/internal/automation"
 	"github.com/nicofx/e-procurement/backend/internal/bids"
+	"github.com/nicofx/e-procurement/backend/internal/boq"
 	"github.com/nicofx/e-procurement/backend/internal/budget"
+	budgetversion "github.com/nicofx/e-procurement/backend/internal/budget-version"
 	"github.com/nicofx/e-procurement/backend/internal/budgets"
 	"github.com/nicofx/e-procurement/backend/internal/catalog"
 	"github.com/nicofx/e-procurement/backend/internal/clm"
@@ -159,6 +162,10 @@ func main() {
 	usersRepo := users.NewRepository(queries, redisClient)
 	projectsRepo := projects.NewRepository(queries)
 	budgetsRepo := budgets.NewRepository(queries, pool)
+	budgetVersionRepo := budgetversion.NewRepository(pool)
+	wbsAllocationRepo := budgets.NewWBSAllocationRepository(pool)
+	wbsBudgetTransferRepo := budgets.NewWBSBudgetTransferRepository(pool)
+	boqRepo := boq.NewRepository(pool)
 	vendorsRepo := vendors.NewRepository(queries)
 	catalogRepo := catalog.NewRepository(pool)
 	masterMaterialsRepo := mastermaterials.NewRepository(pool)
@@ -198,11 +205,16 @@ func main() {
 	usersSvc := users.NewService(usersRepo, hashPassword)
 	projectsSvc := projects.NewService(projectsRepo)
 	budgetsSvc := budgets.NewService(budgetsRepo)
-	vendorsSvc := vendors.NewService(vendorsRepo, cfg.JWT.AccessSecret)
+	budgetVersionSvc := budgetversion.NewService(budgetVersionRepo, pool)
+	projectsSvc.SetBudgetChecker(budgetVersionSvc)
+	wbsAllocationSvc := budgets.NewWBSAllocationService(wbsAllocationRepo, budgetVersionRepo, pool)
+	wbsBudgetTransferSvc := budgets.NewWBSBudgetTransferService(wbsBudgetTransferRepo, pool)
+	boqSvc := boq.NewService(boqRepo, newWBSBudgetProvider(wbsAllocationRepo), pool)
+	vendorsSvc := vendors.NewService(vendorsRepo, cfg.JWT.AccessSecret, vendors.WithUserCreator(newVendorUserCreator(queries), hashPassword))
 	catalogSvc := catalog.NewService(catalogRepo)
 	masterMaterialsSvc := mastermaterials.NewService(masterMaterialsRepo)
 	procPlanSvc := procplan.NewService(procPlanRepo, budgetValidator)
-	purchReqSvc := purchreq.NewService(purchReqRepo, budgetValidator)
+	purchReqSvc := purchreq.NewService(purchReqRepo, budgetValidator, newPurchaseRequestBOQProvider(boqRepo))
 	rfqSvc := rfq.NewService(rfqRepo)
 	sourcingSvc := sourcing.NewService(sourcingRepo)
 	bidsSvc := bids.NewService(bidsRepo, cfg.JWT.AccessSecret)
@@ -264,6 +276,10 @@ func main() {
 	usersHandler := users.NewHandler(usersSvc, v)
 	projectsHandler := projects.NewHandler(projectsSvc, v)
 	budgetsHandler := budgets.NewHandler(budgetsSvc, v)
+	budgetVersionHandler := budgetversion.NewHandler(budgetVersionSvc)
+	wbsAllocationHandler := budgets.NewWBSAllocationHandler(wbsAllocationSvc, v)
+	wbsBudgetTransferHandler := budgets.NewWBSBudgetTransferHandler(wbsBudgetTransferSvc, v)
+	boqHandler := boq.NewHandler(boqSvc)
 	vendorsHandler := vendors.NewHandler(vendorsSvc, v)
 	catalogHandler := catalog.NewHandler(catalogSvc, v)
 	masterMaterialsHandler := mastermaterials.NewHandler(masterMaterialsSvc, v)
@@ -343,9 +359,22 @@ func main() {
 			projectsHandler.RegisterRoutes(r)
 
 			// Budget management (nested under projects)
-			r.Route("/projects/{projectID}/budgets", func(r chi.Router) {
+			r.Route("/projects/{id}/budgets", func(r chi.Router) {
 				budgetsHandler.RegisterRoutes(r)
 			})
+			r.Route("/projects/{id}/budget", func(r chi.Router) {
+				budgetVersionHandler.RegisterRoutes(r)
+			})
+			r.Get("/projects/{id}/wbs/allocations", wbsAllocationHandler.ListWBSAllocations)
+			r.Patch("/projects/{id}/wbs/{wbsID}/allocation", wbsAllocationHandler.SetWBSAllocation)
+			r.Get("/projects/{id}/budget/transfers", wbsBudgetTransferHandler.ListBudgetTransfers)
+			r.Post("/projects/{id}/budget/transfers", wbsBudgetTransferHandler.CreateBudgetTransfer)
+			r.Get("/projects/{id}/wbs/{wbsID}/boq", boqHandler.ListBOQLines)
+			r.Post("/projects/{id}/wbs/{wbsID}/boq/lines", boqHandler.CreateBOQLine)
+			r.Put("/projects/{id}/wbs/{wbsID}/boq/lines/{lineID}", boqHandler.UpdateBOQLine)
+			r.Delete("/projects/{id}/wbs/{wbsID}/boq/lines/{lineID}", boqHandler.DeleteBOQLine)
+			r.Post("/projects/{id}/wbs/{wbsID}/boq/import", boqHandler.BulkImportBOQLines)
+			r.Get("/projects/{id}/wbs/{wbsID}/boq/available", boqHandler.GetBOQAvailableForPR)
 
 			// Vendor management (authenticated routes)
 			vendorsHandler.RegisterRoutes(r)
@@ -542,6 +571,57 @@ func newSegregationChecker(svc approval.Service) *segregationChecker {
 	return &segregationChecker{approvalSvc: svc}
 }
 
+// --- Project Budget / BOQ Adapters ---
+
+type wbsBudgetProvider struct {
+	repo budgets.WBSAllocationRepository
+}
+
+func newWBSBudgetProvider(repo budgets.WBSAllocationRepository) *wbsBudgetProvider {
+	return &wbsBudgetProvider{repo: repo}
+}
+
+func (p *wbsBudgetProvider) GetWBSAllocatedBudget(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error) {
+	allocation, err := p.repo.GetWBSAllocation(ctx, projectID, wbsID)
+	if err != nil {
+		if errors.Is(err, budgets.ErrWBSAllocationNotFound) {
+			return 0, boq.ErrWBSAllocationNotFound
+		}
+		return 0, err
+	}
+	return allocation.AllocatedBudget, nil
+}
+
+type purchaseRequestBOQProvider struct {
+	repo boq.Repository
+}
+
+func newPurchaseRequestBOQProvider(repo boq.Repository) *purchaseRequestBOQProvider {
+	return &purchaseRequestBOQProvider{repo: repo}
+}
+
+func (p *purchaseRequestBOQProvider) GetBOQLine(ctx context.Context, id uuid.UUID) (*purchreq.BOQLineInfo, error) {
+	line, err := p.repo.GetBOQLine(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &purchreq.BOQLineInfo{
+		ID:                line.ID,
+		ProjectID:         line.ProjectID,
+		WbsID:             line.WbsID,
+		Quantity:          line.Quantity,
+		UnitPrice:         line.UnitPrice,
+		ProcuredQuantity:  line.ProcuredQuantity,
+		RemainingQuantity: line.RemainingQuantity,
+		Status:            line.Status,
+	}, nil
+}
+
+func (p *purchaseRequestBOQProvider) UpdateProcuredQuantity(ctx context.Context, lineID uuid.UUID, newProcuredQty float64) error {
+	_, err := p.repo.UpdateProcuredQuantity(ctx, lineID, newProcuredQty)
+	return err
+}
+
 // --- Matching Repository Adapter ---
 
 // matchingRepo adapts the sqlc queries to the matching.Repository interface.
@@ -587,4 +667,35 @@ func newVirusScanner() files.VirusScanner {
 		return files.NewClamAVScanner(address, 30*time.Second)
 	}
 	return files.NewSignatureVirusScanner()
+}
+
+// --- Vendor User Creator Adapter ---
+
+// vendorUserCreator implements vendors.UserCreator using sqlc queries.
+type vendorUserCreator struct {
+	queries *db.Queries
+}
+
+func newVendorUserCreator(queries *db.Queries) *vendorUserCreator {
+	return &vendorUserCreator{queries: queries}
+}
+
+func (c *vendorUserCreator) CreateVendorUser(ctx context.Context, email, passwordHash, vendorID string) error {
+	parsedVendorID, err := uuid.Parse(vendorID)
+	if err != nil {
+		return fmt.Errorf("invalid vendor_id: %w", err)
+	}
+	_, err = c.queries.CreateUser(ctx, db.CreateUserParams{
+		Email:        email,
+		PasswordHash: passwordHash,
+		FirstName:    "Vendor",
+		LastName:     "Admin",
+		UserType:     "vendor",
+		VendorID:     pgtype.UUID{Bytes: parsedVendorID, Valid: true},
+		Status:       "active",
+	})
+	if err != nil {
+		return fmt.Errorf("creating user: %w", err)
+	}
+	return nil
 }
