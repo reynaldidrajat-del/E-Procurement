@@ -4,7 +4,6 @@ import (
 	"context"
 	cryptoRand "crypto/rand"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -164,7 +163,6 @@ func main() {
 	budgetsRepo := budgets.NewRepository(queries, pool)
 	budgetVersionRepo := budgetversion.NewRepository(pool)
 	wbsAllocationRepo := budgets.NewWBSAllocationRepository(pool)
-	wbsBudgetTransferRepo := budgets.NewWBSBudgetTransferRepository(pool)
 	boqRepo := boq.NewRepository(pool)
 	vendorsRepo := vendors.NewRepository(queries)
 	catalogRepo := catalog.NewRepository(pool)
@@ -208,8 +206,7 @@ func main() {
 	budgetVersionSvc := budgetversion.NewService(budgetVersionRepo, pool)
 	projectsSvc.SetBudgetChecker(budgetVersionSvc)
 	wbsAllocationSvc := budgets.NewWBSAllocationService(wbsAllocationRepo, budgetVersionRepo, pool)
-	wbsBudgetTransferSvc := budgets.NewWBSBudgetTransferService(wbsBudgetTransferRepo, pool)
-	boqSvc := boq.NewService(boqRepo, newWBSBudgetProvider(wbsAllocationRepo), pool)
+	boqSvc := boq.NewService(boqRepo, newWBSBudgetProvider(pool), pool)
 	vendorsSvc := vendors.NewService(vendorsRepo, cfg.JWT.AccessSecret, vendors.WithUserCreator(newVendorUserCreator(queries), hashPassword))
 	catalogSvc := catalog.NewService(catalogRepo)
 	masterMaterialsSvc := mastermaterials.NewService(masterMaterialsRepo)
@@ -221,6 +218,9 @@ func main() {
 	evaluationSvc := evaluation.NewService(evaluationRepo)
 	normalizationSvc := normalization.NewService(normalizationRepo)
 	approvalSvc := approval.NewService(approvalRepo)
+	projectsSvc.SetBudgetValueProvider(newProjectBudgetApprovalValueProvider(budgetVersionSvc))
+	projectsSvc.SetApprovalRequester(approvalSvc)
+	approvalSvc.SetDomainApprovalHandler(newProjectDomainApprovalHandler(projectsSvc))
 	analyticsSvc := analytics.NewService(analyticsRepo)
 	automationSvc := automation.NewService(automationRepo)
 	ordersSvc := orders.NewService(ordersRepo, budgetValidator)
@@ -278,7 +278,6 @@ func main() {
 	budgetsHandler := budgets.NewHandler(budgetsSvc, v)
 	budgetVersionHandler := budgetversion.NewHandler(budgetVersionSvc)
 	wbsAllocationHandler := budgets.NewWBSAllocationHandler(wbsAllocationSvc, v)
-	wbsBudgetTransferHandler := budgets.NewWBSBudgetTransferHandler(wbsBudgetTransferSvc, v)
 	boqHandler := boq.NewHandler(boqSvc)
 	vendorsHandler := vendors.NewHandler(vendorsSvc, v)
 	catalogHandler := catalog.NewHandler(catalogSvc, v)
@@ -366,9 +365,6 @@ func main() {
 				budgetVersionHandler.RegisterRoutes(r)
 			})
 			r.Get("/projects/{id}/wbs/allocations", wbsAllocationHandler.ListWBSAllocations)
-			r.Patch("/projects/{id}/wbs/{wbsID}/allocation", wbsAllocationHandler.SetWBSAllocation)
-			r.Get("/projects/{id}/budget/transfers", wbsBudgetTransferHandler.ListBudgetTransfers)
-			r.Post("/projects/{id}/budget/transfers", wbsBudgetTransferHandler.CreateBudgetTransfer)
 			r.Get("/projects/{id}/wbs/{wbsID}/boq", boqHandler.ListBOQLines)
 			r.Post("/projects/{id}/wbs/{wbsID}/boq/lines", boqHandler.CreateBOQLine)
 			r.Put("/projects/{id}/wbs/{wbsID}/boq/lines/{lineID}", boqHandler.UpdateBOQLine)
@@ -573,23 +569,94 @@ func newSegregationChecker(svc approval.Service) *segregationChecker {
 
 // --- Project Budget / BOQ Adapters ---
 
-type wbsBudgetProvider struct {
-	repo budgets.WBSAllocationRepository
+type projectBudgetApprovalValueProvider struct {
+	svc budgetversion.Service
 }
 
-func newWBSBudgetProvider(repo budgets.WBSAllocationRepository) *wbsBudgetProvider {
-	return &wbsBudgetProvider{repo: repo}
+func newProjectBudgetApprovalValueProvider(svc budgetversion.Service) *projectBudgetApprovalValueProvider {
+	return &projectBudgetApprovalValueProvider{svc: svc}
+}
+
+func (p *projectBudgetApprovalValueProvider) GetProjectApprovalValue(ctx context.Context, projectID uuid.UUID) (float64, error) {
+	budget, err := p.svc.GetProjectBudget(ctx, projectID)
+	if err != nil {
+		return 0, err
+	}
+	return budget.TotalAmount, nil
+}
+
+type projectDomainApprovalHandler struct {
+	projectSvc projects.Service
+}
+
+func newProjectDomainApprovalHandler(projectSvc projects.Service) *projectDomainApprovalHandler {
+	return &projectDomainApprovalHandler{projectSvc: projectSvc}
+}
+
+func (h *projectDomainApprovalHandler) OnApprovalStatusChanged(ctx context.Context, objectType string, objectID uuid.UUID, approvalStatus string) error {
+	if objectType != "project" {
+		return nil
+	}
+	return h.projectSvc.ApplyApprovalStatus(ctx, objectID, approvalStatus)
+}
+
+type wbsBudgetProvider struct {
+	pool *pgxpool.Pool
+}
+
+func newWBSBudgetProvider(pool *pgxpool.Pool) *wbsBudgetProvider {
+	return &wbsBudgetProvider{pool: pool}
 }
 
 func (p *wbsBudgetProvider) GetWBSAllocatedBudget(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error) {
-	allocation, err := p.repo.GetWBSAllocation(ctx, projectID, wbsID)
+	allocatedBudget, err := p.getWBSBudgetLineAllocation(ctx, projectID, wbsID)
 	if err != nil {
-		if errors.Is(err, budgets.ErrWBSAllocationNotFound) {
-			return 0, boq.ErrWBSAllocationNotFound
-		}
 		return 0, err
 	}
-	return allocation.AllocatedBudget, nil
+	if allocatedBudget <= 0 {
+		return 0, boq.ErrWBSAllocationNotFound
+	}
+
+	return allocatedBudget, nil
+}
+
+func (p *wbsBudgetProvider) getWBSBudgetLineAllocation(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error) {
+	if p.pool == nil {
+		return 0, boq.ErrWBSAllocationNotFound
+	}
+
+	query := `
+		WITH budget_line_totals AS (
+			SELECT
+				COUNT(*) AS line_count,
+				COALESCE(SUM(approved_budget), 0) AS allocated_budget
+			FROM budget_lines
+			WHERE project_id = $1
+			  AND wbs_id = $2
+			  AND is_unbudgeted IS NOT TRUE
+		),
+		boq_totals AS (
+			SELECT
+				COUNT(*) AS line_count,
+				COALESCE(SUM(total_price), 0) AS boq_total
+			FROM boq_lines
+			WHERE project_id = $1
+			  AND wbs_id = $2
+			  AND status = 'active'
+		)
+		SELECT CASE
+			WHEN boq_totals.line_count > 0 THEN boq_totals.boq_total
+			ELSE budget_line_totals.allocated_budget
+		END
+		FROM budget_line_totals
+		CROSS JOIN boq_totals`
+
+	var allocatedBudget float64
+	if err := p.pool.QueryRow(ctx, query, projectID, wbsID).Scan(&allocatedBudget); err != nil {
+		return 0, fmt.Errorf("getting WBS budget line allocation: %w", err)
+	}
+
+	return allocatedBudget, nil
 }
 
 type purchaseRequestBOQProvider struct {

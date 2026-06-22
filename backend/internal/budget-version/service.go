@@ -92,14 +92,14 @@ func NewService(repo Repository, pool *pgxpool.Pool) Service {
 }
 
 // GetProjectBudget returns the current active budget with calculated remaining budget.
-// Remaining = TotalAmount - sum(WBS allocations).
+// Remaining = TotalAmount - WBS budget lines.
 func (s *service) GetProjectBudget(ctx context.Context, projectID uuid.UUID) (*ProjectBudgetResponse, error) {
 	budget, err := s.repo.GetProjectBudget(ctx, projectID, false)
 	if err != nil {
 		return nil, err
 	}
 
-	totalAllocated, err := s.repo.GetTotalWBSAllocations(ctx, projectID)
+	totalAllocated, err := s.getEffectiveTotalWBSAllocated(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func (s *service) ActivateProjectBudget(ctx context.Context, projectID uuid.UUID
 		Str("project_id", projectID.String()).
 		Msg("project budget activated")
 
-	totalAllocated, _ := s.repo.GetTotalWBSAllocations(ctx, projectID)
+	totalAllocated, _ := s.getEffectiveTotalWBSAllocated(ctx, projectID)
 	committed, spent, _ := s.repo.GetWBSUsageSummary(ctx, projectID)
 
 	return &ProjectBudgetResponse{
@@ -349,7 +349,7 @@ func (s *service) ApproveBudgetIncrease(ctx context.Context, projectID, requestI
 		return nil, err
 	}
 
-	totalAllocated, err := s.repo.GetTotalWBSAllocations(ctx, projectID)
+	totalAllocated, err := s.getEffectiveTotalWBSAllocated(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -539,4 +539,49 @@ func (s *service) ListIncreaseRequests(ctx context.Context, projectID uuid.UUID)
 		return []BudgetIncreaseRequest{}, nil
 	}
 	return requests, nil
+}
+
+func (s *service) getEffectiveTotalWBSAllocated(ctx context.Context, projectID uuid.UUID) (float64, error) {
+	if s.pool == nil {
+		return s.repo.GetTotalWBSAllocations(ctx, projectID)
+	}
+
+	query := `
+		WITH budget_line_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(approved_budget), 0) AS allocated_budget
+			FROM budget_lines
+			WHERE project_id = $1
+			  AND is_unbudgeted IS NOT TRUE
+			GROUP BY wbs_id
+		),
+		boq_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(total_price), 0) AS boq_total
+			FROM boq_lines
+			WHERE project_id = $1
+			  AND status = 'active'
+			GROUP BY wbs_id
+		)
+		SELECT COALESCE(SUM(
+			CASE
+				WHEN boq_totals.line_count > 0 THEN boq_totals.boq_total
+				ELSE COALESCE(budget_line_totals.allocated_budget, 0)
+			END
+		), 0)
+		FROM wbs
+		LEFT JOIN budget_line_totals ON budget_line_totals.wbs_id = wbs.id
+		LEFT JOIN boq_totals ON boq_totals.wbs_id = wbs.id
+		WHERE wbs.project_id = $1`
+
+	var total float64
+	if err := s.pool.QueryRow(ctx, query, projectID).Scan(&total); err != nil {
+		return 0, fmt.Errorf("getting effective WBS allocations: %w", err)
+	}
+
+	return total, nil
 }

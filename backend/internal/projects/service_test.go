@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/nicofx/e-procurement/backend/internal/approval"
 	db "github.com/nicofx/e-procurement/backend/sqlc/generated"
 )
 
@@ -126,6 +127,17 @@ func (m *mockRepository) UpdateProject(ctx context.Context, arg db.UpdateProject
 	return p, nil
 }
 
+func (m *mockRepository) UpdateProjectStatus(ctx context.Context, id uuid.UUID, status string) (db.Project, error) {
+	p, ok := m.projects[id]
+	if !ok {
+		return db.Project{}, pgx.ErrNoRows
+	}
+	p.Status = status
+	p.UpdatedAt = time.Now()
+	m.projects[id] = p
+	return p, nil
+}
+
 func (m *mockRepository) CreateWBS(ctx context.Context, arg db.CreateWBSParams) (db.Wb, error) {
 	id := uuid.New()
 	w := db.Wb{
@@ -226,6 +238,43 @@ func (m *mockBudgetChecker) HasProjectBudget(ctx context.Context, projectID uuid
 	return m.projectsWithBudget[projectID], nil
 }
 
+type mockApprovalRequester struct {
+	latest      *approval.ApprovalRequestResponse
+	latestErr   error
+	submitErr   error
+	submitInput approval.SubmitApprovalInput
+}
+
+func (m *mockApprovalRequester) SubmitForApproval(ctx context.Context, userID uuid.UUID, input approval.SubmitApprovalInput) (*approval.ApprovalRequestResponse, error) {
+	m.submitInput = input
+	if m.submitErr != nil {
+		return nil, m.submitErr
+	}
+	objectID, err := uuid.Parse(input.ObjectID)
+	if err != nil {
+		return nil, err
+	}
+	return &approval.ApprovalRequestResponse{
+		ID:          uuid.New(),
+		ObjectType:  input.ObjectType,
+		ObjectID:    objectID,
+		Status:      "submitted",
+		SubmittedBy: userID,
+		SubmittedAt: time.Now(),
+		CreatedAt:   time.Now(),
+	}, nil
+}
+
+func (m *mockApprovalRequester) GetLatestRequestByObject(ctx context.Context, objectType string, objectID uuid.UUID) (*approval.ApprovalRequestResponse, error) {
+	if m.latestErr != nil {
+		return nil, m.latestErr
+	}
+	if m.latest == nil {
+		return nil, approval.ErrRequestNotFound
+	}
+	return m.latest, nil
+}
+
 // Helper to set up a project in the mock repo.
 func setupProject(repo *mockRepository) uuid.UUID {
 	id := uuid.New()
@@ -298,7 +347,7 @@ func TestCreateProject_DuplicateCode(t *testing.T) {
 	}
 }
 
-func TestCreateProject_ActiveRequiresBudget(t *testing.T) {
+func TestCreateProject_NonDraftStatusRejected(t *testing.T) {
 	repo := newMockRepo()
 	svc := NewService(repo)
 
@@ -310,8 +359,8 @@ func TestCreateProject_ActiveRequiresBudget(t *testing.T) {
 	}
 
 	_, err := svc.CreateProject(context.Background(), input)
-	if err != ErrBudgetRequired {
-		t.Errorf("expected ErrBudgetRequired, got %v", err)
+	if err != ErrManualStatusChange {
+		t.Errorf("expected ErrManualStatusChange, got %v", err)
 	}
 }
 
@@ -433,7 +482,7 @@ func TestUpdateProject_NotFound(t *testing.T) {
 	}
 }
 
-func TestUpdateProject_ActivationRequiresBudget(t *testing.T) {
+func TestUpdateProject_ManualStatusChangeRejected(t *testing.T) {
 	repo := newMockRepo()
 	svc := NewService(repo)
 
@@ -451,18 +500,14 @@ func TestUpdateProject_ActivationRequiresBudget(t *testing.T) {
 	repo.projects[projectID] = p
 	repo.projectCode["PRJ-DRAFT"] = p
 
-	// Set up budget checker with NO budget for this project
-	bc := newMockBudgetChecker()
-	svc.SetBudgetChecker(bc)
-
 	input := UpdateProjectInput{
 		Name:   "Draft Project",
 		Status: "active",
 	}
 
 	_, err := svc.UpdateProject(context.Background(), projectID, input)
-	if err != ErrBudgetRequired {
-		t.Errorf("expected ErrBudgetRequired, got %v", err)
+	if err != ErrManualStatusChange {
+		t.Errorf("expected ErrManualStatusChange, got %v", err)
 	}
 
 	// Verify project status remains unchanged
@@ -472,11 +517,10 @@ func TestUpdateProject_ActivationRequiresBudget(t *testing.T) {
 	}
 }
 
-func TestUpdateProject_ActivationSucceedsWithBudget(t *testing.T) {
+func TestSubmitProject_Success(t *testing.T) {
 	repo := newMockRepo()
 	svc := NewService(repo)
 
-	// Set up a draft project
 	projectID := uuid.New()
 	p := db.Project{
 		ID:          projectID,
@@ -490,22 +534,24 @@ func TestUpdateProject_ActivationSucceedsWithBudget(t *testing.T) {
 	repo.projects[projectID] = p
 	repo.projectCode["PRJ-BUDGETED"] = p
 
-	// Set up budget checker WITH budget for this project
 	bc := newMockBudgetChecker()
 	bc.projectsWithBudget[projectID] = true
 	svc.SetBudgetChecker(bc)
+	approvalRequester := &mockApprovalRequester{}
+	svc.SetApprovalRequester(approvalRequester)
 
-	input := UpdateProjectInput{
-		Name:   "Budgeted Project",
-		Status: "active",
-	}
-
-	result, err := svc.UpdateProject(context.Background(), projectID, input)
+	result, err := svc.SubmitProject(context.Background(), projectID, uuid.New())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.Status != "active" {
-		t.Errorf("expected status 'active', got %s", result.Status)
+	if result.Project.Status != "submitted" {
+		t.Errorf("expected project status 'submitted', got %s", result.Project.Status)
+	}
+	if result.ApprovalRequest == nil || result.ApprovalRequest.ObjectType != "project" {
+		t.Fatalf("expected project approval request, got %+v", result.ApprovalRequest)
+	}
+	if approvalRequester.submitInput.ObjectType != "project" {
+		t.Errorf("expected submit object_type project, got %s", approvalRequester.submitInput.ObjectType)
 	}
 }
 
@@ -546,11 +592,10 @@ func TestUpdateProject_ActivationSkippedWhenAlreadyActive(t *testing.T) {
 	}
 }
 
-func TestUpdateProject_NoBudgetCheckerAllowsActivation(t *testing.T) {
+func TestSubmitProject_RequiresActiveBudget(t *testing.T) {
 	repo := newMockRepo()
 	svc := NewService(repo)
 
-	// Set up a draft project - NO budget checker set
 	projectID := uuid.New()
 	p := db.Project{
 		ID:          projectID,
@@ -564,18 +609,48 @@ func TestUpdateProject_NoBudgetCheckerAllowsActivation(t *testing.T) {
 	repo.projects[projectID] = p
 	repo.projectCode["PRJ-NOCHECK"] = p
 
-	input := UpdateProjectInput{
-		Name:   "No Check Project",
-		Status: "active",
-	}
+	bc := newMockBudgetChecker()
+	svc.SetBudgetChecker(bc)
+	svc.SetApprovalRequester(&mockApprovalRequester{})
 
-	// Should succeed because no budget checker is set (backward compatibility)
-	result, err := svc.UpdateProject(context.Background(), projectID, input)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	_, err := svc.SubmitProject(context.Background(), projectID, uuid.New())
+	if err != ErrBudgetRequired {
+		t.Errorf("expected ErrBudgetRequired, got %v", err)
 	}
-	if result.Status != "active" {
-		t.Errorf("expected status 'active', got %s", result.Status)
+}
+
+func TestSubmitProject_PreventsDuplicatePendingApproval(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewService(repo)
+
+	projectID := uuid.New()
+	p := db.Project{
+		ID:          projectID,
+		ProjectCode: "PRJ-PENDING",
+		Name:        "Pending Project",
+		Status:      "draft",
+		CreatedBy:   uuid.New(),
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
+	}
+	repo.projects[projectID] = p
+	repo.projectCode["PRJ-PENDING"] = p
+
+	bc := newMockBudgetChecker()
+	bc.projectsWithBudget[projectID] = true
+	svc.SetBudgetChecker(bc)
+	svc.SetApprovalRequester(&mockApprovalRequester{
+		latest: &approval.ApprovalRequestResponse{
+			ID:         uuid.New(),
+			ObjectType: "project",
+			ObjectID:   projectID,
+			Status:     "submitted",
+		},
+	})
+
+	_, err := svc.SubmitProject(context.Background(), projectID, uuid.New())
+	if err != ErrApprovalInProgress {
+		t.Errorf("expected ErrApprovalInProgress, got %v", err)
 	}
 }
 

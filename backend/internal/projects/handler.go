@@ -37,6 +37,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		r.Get("/budget-overview", h.GetProjectBudgetOverview)
 		r.Get("/{id}", h.GetProject)
 		r.Put("/{id}", h.UpdateProject)
+		r.Post("/{id}/submit", h.SubmitProject)
 
 		// WBS routes
 		r.Post("/{id}/wbs", h.CreateWBS)
@@ -156,6 +157,29 @@ func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 	response.OK(w, project)
 }
 
+// SubmitProject handles POST /api/v1/projects/:id/submit
+func (h *Handler) SubmitProject(w http.ResponseWriter, r *http.Request) {
+	id, err := h.parseID(r)
+	if err != nil {
+		response.BadRequest(w, "invalid project ID")
+		return
+	}
+
+	userID, ok := auth.GetUserID(r.Context())
+	if !ok {
+		response.Unauthorized(w, "missing user identity")
+		return
+	}
+
+	result, err := h.service.SubmitProject(r.Context(), id, userID)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	response.Created(w, result)
+}
+
 // CreateWBS handles POST /api/v1/projects/:id/wbs
 func (h *Handler) CreateWBS(w http.ResponseWriter, r *http.Request) {
 	projectID, err := h.parseID(r)
@@ -263,6 +287,14 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) {
 		response.BadRequest(w, "invalid project status")
 	case errors.Is(err, ErrBudgetRequired):
 		response.Error(w, http.StatusUnprocessableEntity, "BUDGET_REQUIRED", err.Error())
+	case errors.Is(err, ErrApprovalRequired):
+		response.Error(w, http.StatusUnprocessableEntity, "APPROVAL_REQUIRED", err.Error())
+	case errors.Is(err, ErrApprovalInProgress):
+		response.Conflict(w, err.Error())
+	case errors.Is(err, ErrProjectNotReady):
+		response.BadRequest(w, err.Error())
+	case errors.Is(err, ErrManualStatusChange):
+		response.BadRequest(w, err.Error())
 	case errors.Is(err, ErrWBSNotFound):
 		response.NotFound(w, "WBS not found")
 	case errors.Is(err, ErrWBSMaxDepth):

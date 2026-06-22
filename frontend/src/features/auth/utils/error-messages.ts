@@ -10,7 +10,7 @@ export function getApiErrorMessage(error: unknown): string {
     }
 
     if (error.response?.status === 401) {
-      return 'Invalid username/email or password.';
+      return 'Invalid email or password.';
     }
 
     if (error.response?.status === 423) {

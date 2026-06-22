@@ -13,6 +13,14 @@ export const criticalityOptions = [
   { value: 'critical', label: 'Critical' },
 ] as const;
 
+export const priceBasisOptions = [
+  { value: 'estimate', label: 'Internal Estimate' },
+  { value: 'last_purchase', label: 'Last Purchase' },
+  { value: 'vendor_catalog', label: 'Vendor Catalog' },
+  { value: 'budgetary_quote', label: 'Budgetary Quote' },
+  { value: 'contract', label: 'Contract' },
+] as const;
+
 export const masterMaterialSchema = z.object({
   materialCode: z
     .string()
@@ -38,6 +46,16 @@ export const masterMaterialSchema = z.object({
     .string()
     .min(1, 'Unit is required')
     .max(50, 'Unit must not exceed 50 characters'),
+  referencePrice: z.coerce
+    .number({ invalid_type_error: 'Reference price must be a number' })
+    .min(0, 'Reference price must be zero or greater')
+    .max(999_999_999_999.99, 'Reference price is too large'),
+  currency: z
+    .string()
+    .trim()
+    .length(3, 'Currency must use a 3-letter ISO code')
+    .transform((value) => value.toUpperCase()),
+  priceBasis: z.enum(['estimate', 'last_purchase', 'vendor_catalog', 'budgetary_quote', 'contract']),
   defaultProcurementRoute: z.enum(['simple_rfq', 'competitive_rfq', 'formal_tender']),
   leadTimeDays: z.coerce
     .number({ invalid_type_error: 'Lead time must be a number' })

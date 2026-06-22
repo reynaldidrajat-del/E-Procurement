@@ -31,10 +31,6 @@ export type CreatePlanFormValues = z.infer<typeof createPlanSchema>;
 
 export const packageSchema = z
   .object({
-    packageCode: z
-      .string()
-      .min(1, 'Package code is required')
-      .max(50, 'Package code must not exceed 50 characters'),
     packageName: z
       .string()
       .min(1, 'Package name is required')

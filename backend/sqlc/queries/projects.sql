@@ -34,6 +34,13 @@ UPDATE projects SET
 WHERE id = $1
 RETURNING *;
 
+-- name: UpdateProjectStatus :one
+UPDATE projects SET
+    status = $2,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
 -- name: DeleteProject :exec
 DELETE FROM projects WHERE id = $1;
 

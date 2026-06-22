@@ -25,6 +25,7 @@ import type { ApprovalMatrix, ApprovalObjectType } from '../types';
 import { APPROVAL_OBJECT_TYPE_OPTIONS, DEFAULT_SLA_HOURS } from '../types';
 
 const objectTypeLabel: Record<ApprovalObjectType, string> = {
+  project: 'Project',
   purchase_request: 'Purchase Request',
   rfq: 'RFQ',
   award: 'Award',

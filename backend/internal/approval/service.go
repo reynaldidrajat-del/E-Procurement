@@ -33,6 +33,7 @@ var (
 
 // Valid object types for approval
 var validObjectTypes = map[string]bool{
+	"project":          true,
 	"purchase_request": true,
 	"rfq":              true,
 	"award":            true,
@@ -152,12 +153,18 @@ type DelegateResponse struct {
 	CreatedAt        time.Time `json:"created_at"`
 }
 
+// DomainApprovalHandler receives status changes for domain objects backed by the approval engine.
+type DomainApprovalHandler interface {
+	OnApprovalStatusChanged(ctx context.Context, objectType string, objectID uuid.UUID, approvalStatus string) error
+}
+
 // --- Service Interface ---
 
 type Service interface {
 	GetApprovalMatrix(ctx context.Context) ([]ApprovalMatrixResponse, error)
 	ConfigureApprovalMatrix(ctx context.Context, input ConfigureMatrixInput) (*ApprovalMatrixResponse, error)
 	SubmitForApproval(ctx context.Context, userID uuid.UUID, input SubmitApprovalInput) (*ApprovalRequestResponse, error)
+	GetLatestRequestByObject(ctx context.Context, objectType string, objectID uuid.UUID) (*ApprovalRequestResponse, error)
 	Approve(ctx context.Context, requestID uuid.UUID, userID uuid.UUID, input ApproveInput) (*ApprovalRequestResponse, error)
 	Reject(ctx context.Context, requestID uuid.UUID, userID uuid.UUID, input RejectInput) (*ApprovalRequestResponse, error)
 	Revise(ctx context.Context, requestID uuid.UUID, userID uuid.UUID, input ReviseInput) (*ApprovalRequestResponse, error)
@@ -165,16 +172,22 @@ type Service interface {
 	ListDelegates(ctx context.Context, userID uuid.UUID) ([]DelegateResponse, error)
 	CreateDelegate(ctx context.Context, userID uuid.UUID, input CreateDelegateInput) (*DelegateResponse, error)
 	RemoveDelegate(ctx context.Context, userID uuid.UUID, delegateID uuid.UUID) error
+	SetDomainApprovalHandler(handler DomainApprovalHandler)
 }
 
 // --- Service Implementation ---
 
 type service struct {
-	repo Repository
+	repo          Repository
+	domainHandler DomainApprovalHandler
 }
 
 func NewService(repo Repository) Service {
 	return &service{repo: repo}
+}
+
+func (s *service) SetDomainApprovalHandler(handler DomainApprovalHandler) {
+	s.domainHandler = handler
 }
 
 // GetApprovalMatrix returns all active approval matrix configurations.
@@ -322,6 +335,28 @@ func (s *service) SubmitForApproval(ctx context.Context, userID uuid.UUID, input
 	return s.createApprovalRequest(ctx, userID, objectID, input.ObjectType, matrix)
 }
 
+func (s *service) GetLatestRequestByObject(ctx context.Context, objectType string, objectID uuid.UUID) (*ApprovalRequestResponse, error) {
+	if !validObjectTypes[objectType] {
+		return nil, ErrInvalidObjectType
+	}
+
+	request, err := s.repo.GetApprovalRequestByObject(ctx, objectType, objectID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrRequestNotFound
+		}
+		return nil, fmt.Errorf("getting approval request by object: %w", err)
+	}
+
+	steps, err := s.repo.ListApprovalSteps(ctx, request.ID)
+	if err != nil {
+		return nil, fmt.Errorf("listing approval steps: %w", err)
+	}
+
+	resp := toRequestResponse(request, steps)
+	return &resp, nil
+}
+
 // createApprovalRequest creates the request and initializes the first step.
 func (s *service) createApprovalRequest(ctx context.Context, userID uuid.UUID, objectID uuid.UUID, objectType string, matrix db.ApprovalMatrix) (*ApprovalRequestResponse, error) {
 	// Create the approval request
@@ -363,6 +398,10 @@ func (s *service) createApprovalRequest(ctx context.Context, userID uuid.UUID, o
 		Str("object_type", objectType).
 		Str("object_id", objectID.String()).
 		Msg("approval request submitted")
+
+	if err := s.notifyDomainStatus(ctx, objectType, objectID, "submitted"); err != nil {
+		return nil, err
+	}
 
 	return s.getRequestResponse(ctx, request.ID)
 }
@@ -457,14 +496,24 @@ func (s *service) Approve(ctx context.Context, requestID uuid.UUID, userID uuid.
 			return nil, fmt.Errorf("creating next step: %w", err)
 		}
 		// Update status to in_review
-		_ = s.repo.UpdateApprovalRequestStatus(ctx, db.UpdateApprovalRequestStatusParams{
+		if err := s.repo.UpdateApprovalRequestStatus(ctx, db.UpdateApprovalRequestStatusParams{
 			ID: requestID, Status: "in_review",
-		})
+		}); err != nil {
+			return nil, fmt.Errorf("updating request status: %w", err)
+		}
+		if err := s.notifyDomainStatus(ctx, request.ObjectType, request.ObjectID, "in_review"); err != nil {
+			return nil, err
+		}
 	} else {
 		// All steps completed - mark as approved
-		_ = s.repo.CompleteApprovalRequest(ctx, db.CompleteApprovalRequestParams{
+		if err := s.repo.CompleteApprovalRequest(ctx, db.CompleteApprovalRequestParams{
 			ID: requestID, Status: "approved",
-		})
+		}); err != nil {
+			return nil, fmt.Errorf("completing request: %w", err)
+		}
+		if err := s.notifyDomainStatus(ctx, request.ObjectType, request.ObjectID, "approved"); err != nil {
+			return nil, err
+		}
 	}
 
 	log.Info().Str("request_id", requestID.String()).Int32("step", currentStep.StepOrder).Msg("approval step approved")
@@ -524,9 +573,14 @@ func (s *service) Reject(ctx context.Context, requestID uuid.UUID, userID uuid.U
 	}
 
 	// Mark request as rejected
-	_ = s.repo.CompleteApprovalRequest(ctx, db.CompleteApprovalRequestParams{
+	if err := s.repo.CompleteApprovalRequest(ctx, db.CompleteApprovalRequestParams{
 		ID: requestID, Status: "rejected",
-	})
+	}); err != nil {
+		return nil, fmt.Errorf("rejecting request: %w", err)
+	}
+	if err := s.notifyDomainStatus(ctx, request.ObjectType, request.ObjectID, "rejected"); err != nil {
+		return nil, err
+	}
 
 	log.Info().Str("request_id", requestID.String()).Msg("approval request rejected")
 	return s.getRequestResponse(ctx, requestID)
@@ -583,9 +637,14 @@ func (s *service) Revise(ctx context.Context, requestID uuid.UUID, userID uuid.U
 	}
 
 	// Set status to need_revision (submitter can resubmit, restarts from step 1)
-	_ = s.repo.UpdateApprovalRequestStatus(ctx, db.UpdateApprovalRequestStatusParams{
+	if err := s.repo.UpdateApprovalRequestStatus(ctx, db.UpdateApprovalRequestStatusParams{
 		ID: requestID, Status: "need_revision",
-	})
+	}); err != nil {
+		return nil, fmt.Errorf("updating request status: %w", err)
+	}
+	if err := s.notifyDomainStatus(ctx, request.ObjectType, request.ObjectID, "need_revision"); err != nil {
+		return nil, err
+	}
 
 	log.Info().Str("request_id", requestID.String()).Msg("revision requested")
 	return s.getRequestResponse(ctx, requestID)
@@ -705,6 +764,16 @@ func (s *service) getRequestResponse(ctx context.Context, requestID uuid.UUID) (
 
 	resp := toRequestResponse(request, steps)
 	return &resp, nil
+}
+
+func (s *service) notifyDomainStatus(ctx context.Context, objectType string, objectID uuid.UUID, approvalStatus string) error {
+	if s.domainHandler == nil {
+		return nil
+	}
+	if err := s.domainHandler.OnApprovalStatusChanged(ctx, objectType, objectID, approvalStatus); err != nil {
+		return fmt.Errorf("updating approved domain object: %w", err)
+	}
+	return nil
 }
 
 func toMatrixResponse(m db.ApprovalMatrix, steps []db.ApprovalMatrixStep) ApprovalMatrixResponse {

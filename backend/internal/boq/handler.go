@@ -250,6 +250,10 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) {
 		response.BadRequest(w, err.Error())
 	case errors.Is(err, ErrEmptyUnit):
 		response.BadRequest(w, err.Error())
+	case errors.Is(err, ErrWBSNotFound):
+		response.NotFound(w, "WBS not found")
+	case errors.Is(err, ErrParentWBSBOQLine):
+		response.Error(w, http.StatusUnprocessableEntity, "PARENT_WBS_BOQ_LINE", err.Error())
 	case errors.Is(err, ErrWBSAllocationNotFound):
 		response.NotFound(w, "WBS allocation not found")
 	default:

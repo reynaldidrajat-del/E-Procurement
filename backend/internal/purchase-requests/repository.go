@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	db "github.com/nicofx/e-procurement/backend/sqlc/generated"
@@ -158,13 +159,40 @@ func (r *repository) GetBudgetLineByKeys(ctx context.Context, projectID, wbsID, 
 
 func (r *repository) GetWBSRemainingBudget(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error) {
 	query := `
-		SELECT allocated_budget - committed_amount - spent_amount
-		FROM wbs_allocations
-		WHERE project_id = $1 AND wbs_id = $2`
+		WITH budget_line_totals AS (
+			SELECT
+				COUNT(*) AS line_count,
+				COALESCE(SUM(approved_budget - committed_cost - actual_cost), 0) AS remaining_budget
+			FROM budget_lines
+			WHERE project_id = $1
+			  AND wbs_id = $2
+			  AND is_unbudgeted IS NOT TRUE
+		),
+		boq_totals AS (
+			SELECT
+				COUNT(*) AS line_count,
+				COALESCE(SUM(total_price), 0) AS remaining_budget
+			FROM boq_lines
+			WHERE project_id = $1
+			  AND wbs_id = $2
+			  AND status = 'active'
+		)
+		SELECT
+			CASE
+				WHEN boq_totals.line_count > 0 THEN boq_totals.remaining_budget
+				ELSE budget_line_totals.remaining_budget
+			END AS remaining_budget,
+			budget_line_totals.line_count > 0 OR boq_totals.line_count > 0 AS has_budget_source
+		FROM budget_line_totals
+		CROSS JOIN boq_totals`
 
 	var remaining float64
-	if err := r.dbtx.QueryRow(ctx, query, projectID, wbsID).Scan(&remaining); err != nil {
+	var hasBudgetSource bool
+	if err := r.dbtx.QueryRow(ctx, query, projectID, wbsID).Scan(&remaining, &hasBudgetSource); err != nil {
 		return 0, fmt.Errorf("getting WBS remaining budget: %w", err)
+	}
+	if !hasBudgetSource {
+		return 0, fmt.Errorf("getting WBS remaining budget: %w", pgx.ErrNoRows)
 	}
 	return remaining, nil
 }

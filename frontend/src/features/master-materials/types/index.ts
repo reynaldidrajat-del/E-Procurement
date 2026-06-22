@@ -2,6 +2,13 @@ import type { BaseEntity, ListQueryParams } from '@/types';
 
 export type MaterialCriticality = 'low' | 'normal' | 'high' | 'critical';
 
+export type MaterialPriceBasis =
+  | 'estimate'
+  | 'last_purchase'
+  | 'vendor_catalog'
+  | 'budgetary_quote'
+  | 'contract';
+
 export interface MasterMaterial extends BaseEntity {
   materialCode: string;
   category: string;
@@ -9,6 +16,10 @@ export interface MasterMaterial extends BaseEntity {
   materialName: string;
   specification: string;
   unit: string;
+  referencePrice: number;
+  currency: string;
+  priceBasis: MaterialPriceBasis;
+  priceUpdatedAt?: string | null | undefined;
   defaultProcurementRoute: string;
   leadTimeDays: number;
   criticality: MaterialCriticality;
@@ -20,6 +31,8 @@ export interface MasterMaterialStats {
   total: number;
   active: number;
   inactive: number;
+  priced: number;
+  missingPrice: number;
   categories: Array<{
     category: string;
     count: number;
@@ -39,6 +52,9 @@ export interface SaveMasterMaterialRequest {
   materialName: string;
   specification?: string | undefined;
   unit: string;
+  referencePrice?: number | undefined;
+  currency?: string | undefined;
+  priceBasis?: MaterialPriceBasis | undefined;
   defaultProcurementRoute?: string | undefined;
   leadTimeDays?: number | undefined;
   criticality?: MaterialCriticality | undefined;

@@ -451,6 +451,39 @@ type BidRevision struct {
 	Snapshot       []byte    `json:"snapshot"`
 }
 
+type BoqLine struct {
+	ID                uuid.UUID      `json:"id"`
+	ProjectID         uuid.UUID      `json:"project_id"`
+	WbsID             uuid.UUID      `json:"wbs_id"`
+	ItemDescription   string         `json:"item_description"`
+	Category          string         `json:"category"`
+	Quantity          pgtype.Numeric `json:"quantity"`
+	Unit              string         `json:"unit"`
+	UnitPrice         pgtype.Numeric `json:"unit_price"`
+	TotalPrice        pgtype.Numeric `json:"total_price"`
+	ProcuredQuantity  pgtype.Numeric `json:"procured_quantity"`
+	RemainingQuantity pgtype.Numeric `json:"remaining_quantity"`
+	Status            string         `json:"status"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+	MasterMaterialID  pgtype.UUID    `json:"master_material_id"`
+}
+
+type BudgetIncreaseRequest struct {
+	ID                  uuid.UUID          `json:"id"`
+	ProjectID           uuid.UUID          `json:"project_id"`
+	RequestedAmount     pgtype.Numeric     `json:"requested_amount"`
+	Justification       string             `json:"justification"`
+	SupportingDocuments json.RawMessage    `json:"supporting_documents"`
+	Status              string             `json:"status"`
+	RequestedBy         uuid.UUID          `json:"requested_by"`
+	ApprovedBy          pgtype.UUID        `json:"approved_by"`
+	ApprovedAt          pgtype.Timestamptz `json:"approved_at"`
+	RejectedReason      pgtype.Text        `json:"rejected_reason"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+}
+
 type BudgetLine struct {
 	ID                uuid.UUID          `json:"id"`
 	ProjectID         uuid.UUID          `json:"project_id"`
@@ -495,6 +528,22 @@ type BudgetTransferItem struct {
 	Amount           pgtype.Numeric `json:"amount"`
 	Notes            pgtype.Text    `json:"notes"`
 	CreatedAt        time.Time      `json:"created_at"`
+}
+
+type BudgetVersion struct {
+	ID                uuid.UUID      `json:"id"`
+	ProjectID         uuid.UUID      `json:"project_id"`
+	VersionNumber     int32          `json:"version_number"`
+	PreviousTotal     pgtype.Numeric `json:"previous_total"`
+	NewTotal          pgtype.Numeric `json:"new_total"`
+	IncreaseAmount    pgtype.Numeric `json:"increase_amount"`
+	CommittedAtChange pgtype.Numeric `json:"committed_at_change"`
+	SpentAtChange     pgtype.Numeric `json:"spent_at_change"`
+	RemainingAtChange pgtype.Numeric `json:"remaining_at_change"`
+	ChangeReason      string         `json:"change_reason"`
+	ApprovedBy        pgtype.UUID    `json:"approved_by"`
+	EffectiveDate     time.Time      `json:"effective_date"`
+	CreatedAt         time.Time      `json:"created_at"`
 }
 
 type CatalogMaterial struct {
@@ -1123,20 +1172,24 @@ type MasterDataSyncRun struct {
 }
 
 type MasterMaterial struct {
-	ID                      uuid.UUID `json:"id"`
-	MaterialCode            string    `json:"material_code"`
-	Category                string    `json:"category"`
-	Subcategory             string    `json:"subcategory"`
-	MaterialName            string    `json:"material_name"`
-	Specification           string    `json:"specification"`
-	Unit                    string    `json:"unit"`
-	DefaultProcurementRoute string    `json:"default_procurement_route"`
-	LeadTimeDays            int32     `json:"lead_time_days"`
-	Criticality             string    `json:"criticality"`
-	IsActive                bool      `json:"is_active"`
-	Notes                   string    `json:"notes"`
-	CreatedAt               time.Time `json:"created_at"`
-	UpdatedAt               time.Time `json:"updated_at"`
+	ID                      uuid.UUID          `json:"id"`
+	MaterialCode            string             `json:"material_code"`
+	Category                string             `json:"category"`
+	Subcategory             string             `json:"subcategory"`
+	MaterialName            string             `json:"material_name"`
+	Specification           string             `json:"specification"`
+	Unit                    string             `json:"unit"`
+	DefaultProcurementRoute string             `json:"default_procurement_route"`
+	LeadTimeDays            int32              `json:"lead_time_days"`
+	Criticality             string             `json:"criticality"`
+	IsActive                bool               `json:"is_active"`
+	Notes                   string             `json:"notes"`
+	CreatedAt               time.Time          `json:"created_at"`
+	UpdatedAt               time.Time          `json:"updated_at"`
+	ReferencePrice          pgtype.Numeric     `json:"reference_price"`
+	Currency                string             `json:"currency"`
+	PriceBasis              string             `json:"price_basis"`
+	PriceUpdatedAt          pgtype.Timestamptz `json:"price_updated_at"`
 }
 
 type NormalizationAdjustment struct {
@@ -1282,6 +1335,34 @@ type PoLineItem struct {
 	CreatedAt        time.Time      `json:"created_at"`
 }
 
+type PrAddendumLine struct {
+	ID                uuid.UUID      `json:"id"`
+	PrID              uuid.UUID      `json:"pr_id"`
+	BoqLineID         pgtype.UUID    `json:"boq_line_id"`
+	Type              string         `json:"type"`
+	ItemDescription   string         `json:"item_description"`
+	OriginalQuantity  pgtype.Numeric `json:"original_quantity"`
+	AdjustedQuantity  pgtype.Numeric `json:"adjusted_quantity"`
+	OriginalUnitPrice pgtype.Numeric `json:"original_unit_price"`
+	AdjustedUnitPrice pgtype.Numeric `json:"adjusted_unit_price"`
+	OriginalValue     pgtype.Numeric `json:"original_value"`
+	AdjustedValue     pgtype.Numeric `json:"adjusted_value"`
+	Reason            string         `json:"reason"`
+	CreatedBy         uuid.UUID      `json:"created_by"`
+	CreatedAt         time.Time      `json:"created_at"`
+}
+
+type PrBoqLine struct {
+	ID        uuid.UUID      `json:"id"`
+	PrID      uuid.UUID      `json:"pr_id"`
+	WbsID     uuid.UUID      `json:"wbs_id"`
+	BoqLineID uuid.UUID      `json:"boq_line_id"`
+	Quantity  pgtype.Numeric `json:"quantity"`
+	UnitPrice pgtype.Numeric `json:"unit_price"`
+	Total     pgtype.Numeric `json:"total"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
 type PrLineItem struct {
 	ID                 uuid.UUID      `json:"id"`
 	PrID               uuid.UUID      `json:"pr_id"`
@@ -1361,6 +1442,18 @@ type Project struct {
 	TotalBudget           pgtype.Numeric `json:"total_budget"`
 	ContingencyPercentage pgtype.Numeric `json:"contingency_percentage"`
 	Currency              string         `json:"currency"`
+}
+
+type ProjectBudget struct {
+	ID          uuid.UUID      `json:"id"`
+	ProjectID   uuid.UUID      `json:"project_id"`
+	TotalAmount pgtype.Numeric `json:"total_amount"`
+	Currency    string         `json:"currency"`
+	Version     int32          `json:"version"`
+	Status      string         `json:"status"`
+	CreatedBy   uuid.UUID      `json:"created_by"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
 }
 
 type PurchaseOrder struct {
@@ -1903,6 +1996,31 @@ type Wb struct {
 	Name      string      `json:"name"`
 	Level     int32       `json:"level"`
 	CreatedAt time.Time   `json:"created_at"`
+}
+
+type WbsAllocation struct {
+	ID              uuid.UUID      `json:"id"`
+	ProjectID       uuid.UUID      `json:"project_id"`
+	WbsID           uuid.UUID      `json:"wbs_id"`
+	AllocatedBudget pgtype.Numeric `json:"allocated_budget"`
+	CommittedAmount pgtype.Numeric `json:"committed_amount"`
+	SpentAmount     pgtype.Numeric `json:"spent_amount"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
+type WbsBudgetTransfer struct {
+	ID             uuid.UUID      `json:"id"`
+	ProjectID      uuid.UUID      `json:"project_id"`
+	TransferNumber string         `json:"transfer_number"`
+	SourceWbsID    uuid.UUID      `json:"source_wbs_id"`
+	DestWbsID      uuid.UUID      `json:"dest_wbs_id"`
+	Amount         pgtype.Numeric `json:"amount"`
+	Reason         string         `json:"reason"`
+	Status         string         `json:"status"`
+	RequestedBy    uuid.UUID      `json:"requested_by"`
+	ApprovedBy     pgtype.UUID    `json:"approved_by"`
+	CreatedAt      time.Time      `json:"created_at"`
 }
 
 type WorkflowRule struct {

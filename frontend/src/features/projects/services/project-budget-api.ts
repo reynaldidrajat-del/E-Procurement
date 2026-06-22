@@ -13,10 +13,6 @@ export interface CreateProjectBudgetRequest {
   currency?: string;
 }
 
-export interface UpdateWBSAllocationRequest {
-  allocatedBudget: number;
-}
-
 export interface BudgetTimelineEntry {
   eventType: string;
   versionNumber: number;
@@ -51,31 +47,6 @@ export interface WBSAllocationListResponse {
   totalAllocated: number;
   remainingToAllocate: number;
   allocations: WBSAllocation[];
-}
-
-export interface WBSBudgetTransfer {
-  id: string;
-  projectId: string;
-  transferNumber: string;
-  sourceWbsId: string;
-  sourceWbsCode: string;
-  sourceWbsName: string;
-  destWbsId: string;
-  destWbsCode: string;
-  destWbsName: string;
-  amount: number;
-  reason: string;
-  status: string;
-  requestedBy: string;
-  approvedBy?: string | undefined;
-  createdAt: string;
-}
-
-export interface CreateWBSBudgetTransferRequest {
-  sourceWbsId: string;
-  destinationWbsId: string;
-  amount: number;
-  reason: string;
 }
 
 // --- Project Budget CRUD ---
@@ -158,18 +129,6 @@ export async function getBudgetTimeline(projectId: string): Promise<BudgetTimeli
 
 // --- WBS Allocations ---
 
-export async function updateWBSAllocation(
-  projectId: string,
-  wbsId: string,
-  data: UpdateWBSAllocationRequest,
-): Promise<WBSAllocation> {
-  const response = await apiClient.patch<ApiResponse<WBSAllocation>>(
-    `/projects/${projectId}/wbs/${wbsId}/allocation`,
-    { allocated_budget: data.allocatedBudget },
-  );
-  return response.data.data;
-}
-
 export async function listWBSAllocations(projectId: string): Promise<WBSAllocation[]> {
   try {
     const response = await apiClient.get<ApiResponse<WBSAllocationListResponse | null>>(
@@ -182,29 +141,4 @@ export async function listWBSAllocations(projectId: string): Promise<WBSAllocati
     }
     throw error;
   }
-}
-
-// --- Budget Transfers ---
-
-export async function createWBSBudgetTransfer(
-  projectId: string,
-  data: CreateWBSBudgetTransferRequest,
-): Promise<WBSBudgetTransfer> {
-  const response = await apiClient.post<ApiResponse<WBSBudgetTransfer>>(
-    `/projects/${projectId}/budget/transfers`,
-    {
-      source_wbs_id: data.sourceWbsId,
-      dest_wbs_id: data.destinationWbsId,
-      amount: data.amount,
-      reason: data.reason,
-    },
-  );
-  return response.data.data;
-}
-
-export async function listWBSBudgetTransfers(projectId: string): Promise<WBSBudgetTransfer[]> {
-  const response = await apiClient.get<ApiResponse<WBSBudgetTransfer[] | null>>(
-    `/projects/${projectId}/budget/transfers`,
-  );
-  return normalizeApiArray(response.data.data);
 }

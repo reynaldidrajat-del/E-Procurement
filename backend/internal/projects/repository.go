@@ -19,6 +19,7 @@ type Repository interface {
 	ListProjectBudgetOverviews(ctx context.Context) ([]db.ListProjectBudgetOverviewsRow, error)
 	CountProjects(ctx context.Context) (int64, error)
 	UpdateProject(ctx context.Context, arg db.UpdateProjectParams) (db.Project, error)
+	UpdateProjectStatus(ctx context.Context, id uuid.UUID, status string) (db.Project, error)
 
 	CreateWBS(ctx context.Context, arg db.CreateWBSParams) (db.Wb, error)
 	GetWBSByID(ctx context.Context, id uuid.UUID) (db.Wb, error)
@@ -72,6 +73,13 @@ func (r *repository) CountProjects(ctx context.Context) (int64, error) {
 
 func (r *repository) UpdateProject(ctx context.Context, arg db.UpdateProjectParams) (db.Project, error) {
 	return r.queries.UpdateProject(ctx, arg)
+}
+
+func (r *repository) UpdateProjectStatus(ctx context.Context, id uuid.UUID, status string) (db.Project, error) {
+	return r.queries.UpdateProjectStatus(ctx, db.UpdateProjectStatusParams{
+		ID:     id,
+		Status: status,
+	})
 }
 
 func (r *repository) CreateWBS(ctx context.Context, arg db.CreateWBSParams) (db.Wb, error) {

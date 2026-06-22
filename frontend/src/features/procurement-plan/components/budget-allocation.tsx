@@ -31,7 +31,11 @@ export function BudgetAllocation({ planId }: BudgetAllocationProps) {
   const isOverrun = budgetCheck?.isOverrun ?? false;
   const overrunAmount = budgetCheck?.overrunAmount ?? 0;
 
-  const utilizationPercent = available > 0 ? Math.min((totalAllocated / available) * 100, 100) : 0;
+  const utilizationPercent = available > 0
+    ? Math.min((totalAllocated / available) * 100, 100)
+    : totalAllocated > 0
+      ? 100
+      : 0;
 
   return (
     <Card>

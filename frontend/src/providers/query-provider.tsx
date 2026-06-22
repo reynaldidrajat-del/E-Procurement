@@ -42,10 +42,11 @@ export function QueryProvider({ children }: QueryProviderProps) {
             retry: 0,
             onError: (error) => {
               // If a mutation gets a 401 after refresh attempt failed,
-              // redirect to login
-              if (isAuthError(error)) {
+              // redirect to login. Credential failures should stay on the
+              // form so the user can correct the email/password or MFA code.
+              if (shouldRedirectForAuthError(error)) {
                 clearTokens();
-                window.location.href = '/login';
+                redirectToLogin();
               }
             },
           },
@@ -61,21 +62,44 @@ export function QueryProvider({ children }: QueryProviderProps) {
   );
 }
 
+interface HttpErrorLike {
+  response?: {
+    status?: number;
+  };
+  config?: {
+    url?: string;
+  };
+}
+
+function getHttpError(error: unknown): HttpErrorLike | null {
+  if (error && typeof error === 'object' && 'response' in error) {
+    return error as HttpErrorLike;
+  }
+  return null;
+}
+
 /** Check if error is an authentication error (401) */
 function isAuthError(error: unknown): boolean {
-  if (error && typeof error === 'object' && 'response' in error) {
-    const response = (error as { response?: { status?: number } }).response;
-    return response?.status === 401;
+  return getHttpError(error)?.response?.status === 401;
+}
+
+function shouldRedirectForAuthError(error: unknown): boolean {
+  return isAuthError(error) && !isCredentialAuthRequest(error);
+}
+
+function isCredentialAuthRequest(error: unknown): boolean {
+  const url = getHttpError(error)?.config?.url;
+  return url?.includes('/auth/login') === true || url?.includes('/auth/mfa/verify') === true;
+}
+
+function redirectToLogin(): void {
+  if (window.location.pathname !== '/login') {
+    window.location.assign('/login');
   }
-  return false;
 }
 
 /** Check if error is a client error (4xx, excluding 408 timeout) */
 function isClientError(error: unknown): boolean {
-  if (error && typeof error === 'object' && 'response' in error) {
-    const response = (error as { response?: { status?: number } }).response;
-    const status = response?.status;
-    return status !== undefined && status >= 400 && status < 500 && status !== 408;
-  }
-  return false;
+  const status = getHttpError(error)?.response?.status;
+  return status !== undefined && status >= 400 && status < 500 && status !== 408;
 }

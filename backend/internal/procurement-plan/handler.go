@@ -234,18 +234,13 @@ func (h *Handler) CheckBudgetOverrun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	warning, err := h.service.CheckBudgetOverrun(r.Context(), planID)
+	budgetCheck, err := h.service.CheckBudgetOverrun(r.Context(), planID)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
 
-	if warning == nil {
-		response.OK(w, map[string]string{"status": "within_budget"})
-		return
-	}
-
-	response.OK(w, warning)
+	response.OK(w, budgetCheck)
 }
 
 // --- Helper Methods ---
@@ -293,6 +288,8 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) {
 		response.BadRequest(w, "WBS not found or does not belong to project")
 	case errors.Is(err, ErrCostCodeNotFound):
 		response.BadRequest(w, "Cost code not found or does not belong to project")
+	case errors.Is(err, ErrWBSBudgetNotFound):
+		response.BadRequest(w, "Selected WBS does not have an allocated budget")
 	case errors.Is(err, ErrInvalidDateOrder):
 		response.BadRequest(w, "Date ordering violated: planned RFQ date must be before PO date, and PO date must be before delivery date")
 	case errors.Is(err, ErrPlanAlreadyApproved):

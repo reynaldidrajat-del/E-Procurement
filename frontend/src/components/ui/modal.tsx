@@ -8,6 +8,8 @@ export interface ModalProps {
   children: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'document' | 'fullscreen';
   className?: string;
+  closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
 }
 
 const sizeStyles: Record<NonNullable<ModalProps['size']>, string> = {
@@ -19,28 +21,49 @@ const sizeStyles: Record<NonNullable<ModalProps['size']>, string> = {
   fullscreen: 'max-w-none sm:max-w-[calc(100vw-2rem)]',
 };
 
-export function Modal({ isOpen, onClose, title, children, size = 'md', className }: ModalProps) {
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+function isEditableTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]') !== null;
+}
 
-  // Close on Escape key
+export function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  size = 'md',
+  className,
+  closeOnBackdrop = false,
+  closeOnEscape = true,
+}: ModalProps) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const previousBodyOverflow = useRef<string>('');
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        onClose();
+      if (event.key !== 'Escape' || !closeOnEscape) {
+        return;
       }
+
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+
+      onClose();
     }
 
-    if (isOpen) {
-      document.addEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'hidden';
+    if (!isOpen) {
+      return;
     }
+
+    previousBodyOverflow.current = document.body.style.overflow;
+    document.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousBodyOverflow.current;
     };
-  }, [isOpen, onClose]);
+  }, [closeOnEscape, isOpen, onClose]);
 
   // Focus trap
   useEffect(() => {
@@ -53,20 +76,16 @@ export function Modal({ isOpen, onClose, title, children, size = 'md', className
 
   return (
     <div
-      ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? 'modal-title' : undefined}
       onClick={(e) => {
-        if (e.target === overlayRef.current) {
+        if (closeOnBackdrop && e.target === e.currentTarget) {
           onClose();
         }
       }}
     >
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/50 transition-opacity" aria-hidden="true" />
-
       {/* Content */}
       <div
         ref={contentRef}

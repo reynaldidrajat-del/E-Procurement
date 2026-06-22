@@ -25,6 +25,7 @@ import {
   useMasterMaterialStats,
 } from '../hooks/use-master-materials';
 import { MasterMaterialForm } from '../components/master-material-form';
+import { priceBasisOptions } from '../schemas/master-material-schema';
 import type { MasterMaterial, MasterMaterialListParams } from '../types';
 
 const criticalityVariant: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'default'> = {
@@ -40,6 +41,39 @@ const routeLabel: Record<string, string> = {
   formal_tender: 'Formal Tender',
 };
 
+const priceBasisLabel = Object.fromEntries(
+  priceBasisOptions.map((option) => [option.value, option.label]),
+) as Record<string, string>;
+
+function formatMoney(value: number | null | undefined, currency = 'IDR'): string {
+  if (!Number.isFinite(value) || Number(value) <= 0) {
+    return '-';
+  }
+
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Number(value));
+}
+
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return '-';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '-';
+  }
+
+  return new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
+
 export function MasterMaterialsPage() {
   const [params, setParams] = useState<MasterMaterialListParams>({
     page: 1,
@@ -50,6 +84,7 @@ export function MasterMaterialsPage() {
   });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingMaterial, setEditingMaterial] = useState<MasterMaterial | undefined>(undefined);
+  const [viewingMaterial, setViewingMaterial] = useState<MasterMaterial | undefined>(undefined);
 
   const { data, isLoading } = useMasterMaterials(params);
   const { data: stats } = useMasterMaterialStats();
@@ -116,15 +151,15 @@ export function MasterMaterialsPage() {
           tone="success"
         />
         <KpiCard
-          label="Inactive"
-          value={stats?.inactive ?? 0}
-          helper="Retired or temporarily blocked"
+          label="Priced"
+          value={stats?.priced ?? 0}
+          helper="Active materials with reference price"
           tone="warning"
         />
         <KpiCard
-          label="Categories"
-          value={stats?.categories.length ?? 0}
-          helper="Master category coverage"
+          label="Missing Price"
+          value={stats?.missingPrice ?? 0}
+          helper="Active materials needing price review"
           tone="default"
         />
       </KpiGrid>
@@ -184,6 +219,7 @@ export function MasterMaterialsPage() {
                     <TableHead>Material</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Unit</TableHead>
+                    <TableHead>Reference Price</TableHead>
                     <TableHead>Route</TableHead>
                     <TableHead>Lead Time</TableHead>
                     <TableHead>Criticality</TableHead>
@@ -206,6 +242,14 @@ export function MasterMaterialsPage() {
                         <p className="text-xs text-secondary-500">{material.subcategory || '-'}</p>
                       </TableCell>
                       <TableCell>{material.unit}</TableCell>
+                      <TableCell>
+                        <p className="font-medium text-secondary-900">
+                          {formatMoney(material.referencePrice, material.currency)}
+                        </p>
+                        <p className="text-xs text-secondary-500">
+                          {priceBasisLabel[material.priceBasis] ?? material.priceBasis}
+                        </p>
+                      </TableCell>
                       <TableCell>{routeLabel[material.defaultProcurementRoute] ?? material.defaultProcurementRoute}</TableCell>
                       <TableCell>{material.leadTimeDays} days</TableCell>
                       <TableCell>
@@ -219,13 +263,22 @@ export function MasterMaterialsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setEditingMaterial(material)}
-                        >
-                          Edit
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setViewingMaterial(material)}
+                          >
+                            View
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditingMaterial(material)}
+                          >
+                            Edit
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -288,6 +341,105 @@ export function MasterMaterialsPage() {
           onCancel={closeModal}
         />
       </Modal>
+
+      <Modal
+        isOpen={viewingMaterial !== undefined}
+        onClose={() => setViewingMaterial(undefined)}
+        title="Master Material Detail"
+        size="lg"
+      >
+        {viewingMaterial && (
+          <MasterMaterialDetail
+            material={viewingMaterial}
+            onEdit={() => {
+              setEditingMaterial(viewingMaterial);
+              setViewingMaterial(undefined);
+            }}
+          />
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+interface MasterMaterialDetailProps {
+  material: MasterMaterial;
+  onEdit: () => void;
+}
+
+function MasterMaterialDetail({ material, onEdit }: MasterMaterialDetailProps) {
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary-200 pb-4">
+        <div>
+          <p className="font-mono text-xs text-secondary-500">{material.materialCode}</p>
+          <h3 className="mt-1 text-lg font-semibold text-secondary-950">
+            {material.materialName}
+          </h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={material.isActive ? 'success' : 'default'}>
+            {material.isActive ? 'Active' : 'Inactive'}
+          </Badge>
+          <Badge variant={criticalityVariant[material.criticality] ?? 'default'}>
+            {material.criticality}
+          </Badge>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
+        <DetailItem label="Category" value={material.category} />
+        <DetailItem label="Subcategory" value={material.subcategory || '-'} />
+        <DetailItem label="Unit" value={material.unit} />
+        <DetailItem
+          label="Default Route"
+          value={routeLabel[material.defaultProcurementRoute] ?? material.defaultProcurementRoute}
+        />
+        <DetailItem label="Lead Time" value={`${material.leadTimeDays} days`} />
+        <DetailItem
+          label="Reference Price"
+          value={formatMoney(material.referencePrice, material.currency)}
+        />
+        <DetailItem
+          label="Price Basis"
+          value={priceBasisLabel[material.priceBasis] ?? material.priceBasis}
+        />
+        <DetailItem label="Price Updated" value={formatDateTime(material.priceUpdatedAt)} />
+      </dl>
+
+      <div>
+        <h4 className="text-sm font-semibold text-secondary-900">Specification</h4>
+        <p className="mt-1 whitespace-pre-wrap rounded-md border border-secondary-200 bg-secondary-50 p-3 text-sm text-secondary-700">
+          {material.specification || '-'}
+        </p>
+      </div>
+
+      <div>
+        <h4 className="text-sm font-semibold text-secondary-900">Notes</h4>
+        <p className="mt-1 whitespace-pre-wrap rounded-md border border-secondary-200 bg-secondary-50 p-3 text-sm text-secondary-700">
+          {material.notes || '-'}
+        </p>
+      </div>
+
+      <div className="flex justify-end gap-2 border-t border-secondary-200 pt-4">
+        <Button variant="outline" onClick={onEdit}>
+          Edit Material
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+interface DetailItemProps {
+  label: string;
+  value: string;
+}
+
+function DetailItem({ label, value }: DetailItemProps) {
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase text-secondary-500">{label}</dt>
+      <dd className="mt-1 text-secondary-900">{value}</dd>
     </div>
   );
 }

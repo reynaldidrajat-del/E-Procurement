@@ -50,6 +50,7 @@ type Repository interface {
 	// Approval Requests
 	CreateApprovalRequest(ctx context.Context, arg db.CreateApprovalRequestParams) (db.ApprovalRequest, error)
 	GetApprovalRequestByID(ctx context.Context, id uuid.UUID) (db.ApprovalRequest, error)
+	GetApprovalRequestByObject(ctx context.Context, objectType string, objectID uuid.UUID) (db.ApprovalRequest, error)
 	UpdateApprovalRequestStatus(ctx context.Context, arg db.UpdateApprovalRequestStatusParams) error
 	CompleteApprovalRequest(ctx context.Context, arg db.CompleteApprovalRequestParams) error
 
@@ -135,6 +136,13 @@ func (r *repository) CreateApprovalRequest(ctx context.Context, arg db.CreateApp
 
 func (r *repository) GetApprovalRequestByID(ctx context.Context, id uuid.UUID) (db.ApprovalRequest, error) {
 	return r.queries.GetApprovalRequestByID(ctx, id)
+}
+
+func (r *repository) GetApprovalRequestByObject(ctx context.Context, objectType string, objectID uuid.UUID) (db.ApprovalRequest, error) {
+	return r.queries.GetApprovalRequestByObject(ctx, db.GetApprovalRequestByObjectParams{
+		ObjectType: objectType,
+		ObjectID:   objectID,
+	})
 }
 
 func (r *repository) UpdateApprovalRequestStatus(ctx context.Context, arg db.UpdateApprovalRequestStatusParams) error {

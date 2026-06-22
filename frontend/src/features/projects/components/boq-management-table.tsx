@@ -21,6 +21,7 @@ import {
 } from '@/components/ui';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { getApiErrorMessage } from '@/lib/api';
 import { useMasterMaterials } from '@/features/master-materials/hooks/use-master-materials';
 import type { MasterMaterial } from '@/features/master-materials/types';
 import { useBOQLines, useCreateBOQLine, useDeleteBOQLine } from '../hooks/use-boq-lines';
@@ -68,6 +69,15 @@ function formatIDR(value: number): string {
   }).format(value);
 }
 
+function formatMoney(value: number, currency = 'IDR'): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
 function getStatusBadgeVariant(status: string): 'success' | 'warning' | 'danger' | 'default' {
   switch (status) {
     case 'active':
@@ -90,8 +100,12 @@ function getMaterialDetailText(material: MasterMaterial): string {
     ? `${material.category} / ${material.subcategory}`
     : material.category;
   const specification = material.specification ? ` | Spec: ${material.specification}` : '';
+  const referencePrice =
+    material.referencePrice > 0
+      ? ` | Reference: ${formatMoney(material.referencePrice, material.currency)}`
+      : '';
 
-  return `Category: ${category} | Unit: ${material.unit}${specification}`;
+  return `Category: ${category} | Unit: ${material.unit}${referencePrice}${specification}`;
 }
 
 const columnHelper = createColumnHelper<BOQLine>();
@@ -222,6 +236,11 @@ export function BOQManagementTable({ projectId, wbsId }: BOQManagementTableProps
     [deleteLine],
   );
 
+  const handleCloseCreateModal = useCallback(() => {
+    createLine.reset();
+    setIsCreateModalOpen(false);
+  }, [createLine]);
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-8 text-secondary-500">
@@ -326,7 +345,7 @@ export function BOQManagementTable({ projectId, wbsId }: BOQManagementTableProps
       {/* Create BOQ line modal */}
       <CreateBOQLineModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={handleCloseCreateModal}
         onSubmit={(values) => {
           createLine.mutate(
             {
@@ -338,11 +357,16 @@ export function BOQManagementTable({ projectId, wbsId }: BOQManagementTableProps
               unitPrice: values.unitPrice,
             },
             {
-              onSuccess: () => setIsCreateModalOpen(false),
+              onSuccess: handleCloseCreateModal,
             },
           );
         }}
         isSubmitting={createLine.isPending}
+        serverError={
+          createLine.error
+            ? getApiErrorMessage(createLine.error, 'Failed to create BOQ line.')
+            : undefined
+        }
       />
 
       <BOQImportDialog
@@ -388,6 +412,7 @@ interface CreateBOQLineModalProps {
   onClose: () => void;
   onSubmit: (values: CreateBOQLineFormValues) => void;
   isSubmitting: boolean;
+  serverError?: string | undefined;
 }
 
 function CreateBOQLineModal({
@@ -395,6 +420,7 @@ function CreateBOQLineModal({
   onClose,
   onSubmit,
   isSubmitting,
+  serverError,
 }: CreateBOQLineModalProps) {
   const [selectedMaterialId, setSelectedMaterialId] = useState('');
   const [materialSearch, setMaterialSearch] = useState('');
@@ -429,11 +455,18 @@ function CreateBOQLineModal({
     handleSubmit,
     reset,
     setValue,
+    watch,
     formState: { errors },
   } = useForm<CreateBOQLineFormValues>({
     resolver: zodResolver(createBOQLineSchema),
     defaultValues: DEFAULT_CREATE_BOQ_LINE_VALUES,
   });
+  const quantity = watch('quantity');
+  const unitPrice = watch('unitPrice');
+  const estimatedTotal =
+    Number.isFinite(quantity) && Number.isFinite(unitPrice)
+      ? quantity * unitPrice
+      : 0;
 
   useEffect(() => {
     if (!isOpen) {
@@ -460,11 +493,15 @@ function CreateBOQLineModal({
     if (!material) {
       setValue('itemDescription', '', { shouldDirty: true, shouldValidate: true });
       setValue('unit', '', { shouldDirty: true, shouldValidate: true });
+      setValue('unitPrice', 0, { shouldDirty: true, shouldValidate: true });
       return;
     }
 
     setValue('itemDescription', material.materialName, { shouldDirty: true, shouldValidate: true });
     setValue('unit', material.unit, { shouldDirty: true, shouldValidate: true });
+    if (material.referencePrice > 0) {
+      setValue('unitPrice', material.referencePrice, { shouldDirty: true, shouldValidate: true });
+    }
   };
 
   const handleFormSubmit = (values: CreateBOQLineFormValues) => {
@@ -482,10 +519,23 @@ function CreateBOQLineModal({
   const materialHelperText = selectedMaterial
     ? getMaterialDetailText(selectedMaterial)
     : 'BOQ item description and unit are populated from master material.';
+  const unitPriceHelperText =
+    selectedMaterial && selectedMaterial.referencePrice > 0
+      ? `Auto-filled from master material reference price (${formatMoney(
+          selectedMaterial.referencePrice,
+          selectedMaterial.currency,
+        )}). Adjust if this BOQ estimate needs a different price.`
+      : 'No reference price is available for this master material. Enter the BOQ unit price manually.';
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Add BOQ Line" size="md">
       <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
+        {serverError && (
+          <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+            {serverError}
+          </div>
+        )}
+
         <Input
           label="Search Master Material"
           value={materialSearch}
@@ -545,8 +595,16 @@ function CreateBOQLineModal({
           step="any"
           {...register('unitPrice', { valueAsNumber: true })}
           error={errors.unitPrice?.message}
+          helperText={unitPriceHelperText}
           placeholder="0"
         />
+
+        <div className="rounded-md border border-secondary-200 bg-secondary-50 px-3 py-2 text-sm">
+          <span className="text-secondary-600">Estimated Total:</span>{' '}
+          <span className="font-semibold text-secondary-900">
+            {formatIDR(estimatedTotal)}
+          </span>
+        </div>
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={handleClose}>
@@ -555,7 +613,7 @@ function CreateBOQLineModal({
           <Button
             type="submit"
             isLoading={isSubmitting}
-            disabled={!selectedMaterialId || isMasterMaterialsLoading || isMasterMaterialsError}
+            disabled={!selectedMaterialId || isSubmitting || isMasterMaterialsLoading || isMasterMaterialsError}
           >
             Add Line
           </Button>

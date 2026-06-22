@@ -41,6 +41,7 @@ const statusLabel: Record<ApprovalStatus, string> = {
 };
 
 const objectTypeLabel: Record<ApprovalObjectType, string> = {
+  project: 'Project',
   purchase_request: 'Purchase Request',
   rfq: 'RFQ',
   award: 'Award',

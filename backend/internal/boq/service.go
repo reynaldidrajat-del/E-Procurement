@@ -18,6 +18,8 @@ var (
 	ErrInvalidCategory       = errors.New("invalid category: must be one of labor, material, equipment, subcontract, other")
 	ErrEmptyDescription      = errors.New("item_description is required")
 	ErrEmptyUnit             = errors.New("unit is required")
+	ErrWBSNotFound           = errors.New("WBS not found")
+	ErrParentWBSBOQLine      = errors.New("parent WBS cannot have direct BOQ lines; add BOQ lines to its child WBS nodes")
 	ErrWBSAllocationNotFound = errors.New("WBS allocation not found for budget validation")
 )
 
@@ -73,6 +75,9 @@ func NewService(repo Repository, budgetProvider WBSBudgetProvider, pool *pgxpool
 func (s *service) CreateBOQLine(ctx context.Context, projectID, wbsID uuid.UUID, input CreateBOQLineRequest) (*BOQLineResponse, error) {
 	// Validate input fields.
 	if err := validateCreateInput(input); err != nil {
+		return nil, err
+	}
+	if err := s.validateWBSLineTarget(ctx, projectID, wbsID); err != nil {
 		return nil, err
 	}
 
@@ -286,6 +291,10 @@ func (s *service) GetBOQLine(ctx context.Context, projectID, wbsID, lineID uuid.
 }
 
 func (s *service) BulkImportBOQLines(ctx context.Context, projectID, wbsID uuid.UUID, input BulkImportRequest) (*BulkImportResult, error) {
+	if err := s.validateWBSLineTarget(ctx, projectID, wbsID); err != nil {
+		return nil, err
+	}
+
 	result := &BulkImportResult{
 		TotalLines:   len(input.Lines),
 		SuccessCount: 0,
@@ -379,6 +388,20 @@ func (s *service) GetBOQAvailableForPR(ctx context.Context, projectID, wbsID uui
 }
 
 // --- Internal helpers ---
+
+func (s *service) validateWBSLineTarget(ctx context.Context, projectID, wbsID uuid.UUID) error {
+	status, err := s.repo.GetWBSLineTargetStatus(ctx, projectID, wbsID)
+	if err != nil {
+		return err
+	}
+	if !status.Exists {
+		return ErrWBSNotFound
+	}
+	if status.HasChildren {
+		return ErrParentWBSBOQLine
+	}
+	return nil
+}
 
 // validateCreateInput validates a CreateBOQLineRequest.
 func validateCreateInput(input CreateBOQLineRequest) error {

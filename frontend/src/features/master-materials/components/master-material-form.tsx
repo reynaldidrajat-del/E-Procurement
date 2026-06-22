@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/lib/api';
 import {
   criticalityOptions,
   masterMaterialSchema,
+  priceBasisOptions,
   procurementRouteOptions,
   type MasterMaterialFormValues,
 } from '../schemas/master-material-schema';
@@ -29,6 +30,9 @@ const defaultValues: MasterMaterialFormValues = {
   materialName: '',
   specification: '',
   unit: '',
+  referencePrice: 0,
+  currency: 'IDR',
+  priceBasis: 'estimate',
   defaultProcurementRoute: 'competitive_rfq',
   leadTimeDays: 14,
   criticality: 'normal',
@@ -63,6 +67,9 @@ export function MasterMaterialForm({ material, onSuccess, onCancel }: MasterMate
             materialName: material.materialName,
             specification: material.specification,
             unit: material.unit,
+            referencePrice: material.referencePrice,
+            currency: material.currency,
+            priceBasis: material.priceBasis,
             defaultProcurementRoute: material.defaultProcurementRoute as MasterMaterialFormValues['defaultProcurementRoute'],
             leadTimeDays: material.leadTimeDays,
             criticality: material.criticality,
@@ -81,6 +88,9 @@ export function MasterMaterialForm({ material, onSuccess, onCancel }: MasterMate
       materialName: values.materialName,
       specification: values.specification,
       unit: values.unit,
+      referencePrice: values.referencePrice,
+      currency: values.currency,
+      priceBasis: values.priceBasis,
       defaultProcurementRoute: values.defaultProcurementRoute,
       leadTimeDays: values.leadTimeDays,
       criticality: values.criticality,
@@ -204,6 +214,40 @@ export function MasterMaterialForm({ material, onSuccess, onCancel }: MasterMate
           <label htmlFor="isActive" className="text-sm font-medium text-secondary-700">
             Active material
           </label>
+        </div>
+      </DocumentSection>
+
+      <DocumentSection
+        title="Commercial Reference"
+        description="Reference price is used for BOQ estimates only. RFQ, PO, and contract prices remain transaction-controlled."
+      >
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Input
+            label="Reference Price"
+            type="number"
+            min={0}
+            step="any"
+            placeholder="0"
+            helperText="Leave 0 if the material does not have a current estimate."
+            error={errors.referencePrice?.message}
+            {...register('referencePrice')}
+          />
+          <Input
+            label="Currency"
+            placeholder="IDR"
+            maxLength={3}
+            error={errors.currency?.message}
+            {...register('currency')}
+          />
+          <Select
+            label="Price Basis"
+            options={priceBasisOptions.map((option) => ({
+              value: option.value,
+              label: option.label,
+            }))}
+            error={errors.priceBasis?.message}
+            {...register('priceBasis')}
+          />
         </div>
       </DocumentSection>
 

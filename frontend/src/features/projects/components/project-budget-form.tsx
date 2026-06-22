@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button, Input, Select } from '@/components/ui';
+import { getApiErrorMessage } from '@/lib/api';
 import {
   createProjectBudgetSchema,
   type CreateProjectBudgetFormValues,
@@ -50,6 +51,12 @@ export function ProjectBudgetForm({ projectId, onSuccess, onCancel }: ProjectBud
 
   const watchedAmount = watch('totalAmount');
   const watchedCurrency = watch('currency');
+  const errorMessage = createBudget.error
+    ? getApiErrorMessage(
+        createBudget.error,
+        'Failed to save project budget. Please check the values and try again.',
+      )
+    : '';
 
   const onSubmit = (data: CreateProjectBudgetFormValues) => {
     setSuccessMessage('');
@@ -71,9 +78,9 @@ export function ProjectBudgetForm({ projectId, onSuccess, onCancel }: ProjectBud
       noValidate
       aria-label="Set project budget"
     >
-      {createBudget.error && (
+      {errorMessage && (
         <div className="rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">
-          Failed to save project budget. Please check the values and try again.
+          {errorMessage}
         </div>
       )}
 

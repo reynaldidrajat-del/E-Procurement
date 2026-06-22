@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/nicofx/e-procurement/backend/internal/approval"
 	db "github.com/nicofx/e-procurement/backend/sqlc/generated"
 )
 
@@ -18,7 +19,11 @@ var (
 	ErrProjectNotFound    = errors.New("project not found")
 	ErrProjectCodeExists  = errors.New("project code already exists")
 	ErrInvalidStatus      = errors.New("invalid project status")
-	ErrBudgetRequired     = errors.New("cannot activate project without a defined project budget. Please create and activate a project budget first")
+	ErrBudgetRequired     = errors.New("cannot submit project without an active project budget. Please create and activate a project budget first")
+	ErrApprovalRequired   = errors.New("project approval workflow is not configured")
+	ErrApprovalInProgress = errors.New("project already has an approval request in progress")
+	ErrProjectNotReady    = errors.New("project can only be submitted from draft, need_revision, or rejected status")
+	ErrManualStatusChange = errors.New("project status cannot be changed from edit form; submit and approval workflow must be used")
 	ErrWBSNotFound        = errors.New("WBS not found")
 	ErrWBSMaxDepth        = errors.New("WBS maximum depth of 5 levels exceeded")
 	ErrWBSParentNotFound  = errors.New("WBS parent not found")
@@ -32,13 +37,39 @@ type BudgetChecker interface {
 	HasProjectBudget(ctx context.Context, projectID uuid.UUID) (bool, error)
 }
 
+// BudgetValueProvider supplies the budget value used for project approval routing.
+type BudgetValueProvider interface {
+	GetProjectApprovalValue(ctx context.Context, projectID uuid.UUID) (float64, error)
+}
+
+// ApprovalRequester is the subset of the approval service needed by projects.
+type ApprovalRequester interface {
+	SubmitForApproval(ctx context.Context, userID uuid.UUID, input approval.SubmitApprovalInput) (*approval.ApprovalRequestResponse, error)
+	GetLatestRequestByObject(ctx context.Context, objectType string, objectID uuid.UUID) (*approval.ApprovalRequestResponse, error)
+}
+
 // Valid project statuses.
 var validStatuses = map[string]bool{
-	"draft":     true,
-	"active":    true,
-	"on_hold":   true,
-	"completed": true,
-	"cancelled": true,
+	"draft":         true,
+	"submitted":     true,
+	"in_review":     true,
+	"need_revision": true,
+	"rejected":      true,
+	"active":        true,
+	"on_hold":       true,
+	"completed":     true,
+	"cancelled":     true,
+}
+
+var submittableStatuses = map[string]bool{
+	"draft":         true,
+	"need_revision": true,
+	"rejected":      true,
+}
+
+var pendingApprovalStatuses = map[string]bool{
+	"submitted": true,
+	"in_review": true,
 }
 
 // CreateProjectInput represents the input for creating a project.
@@ -58,7 +89,13 @@ type UpdateProjectInput struct {
 	Location  string `json:"location,omitempty"`
 	StartDate string `json:"start_date,omitempty"`
 	EndDate   string `json:"end_date,omitempty"`
-	Status    string `json:"status" validate:"required,project_status"`
+	Status    string `json:"status,omitempty" validate:"omitempty,project_status"`
+}
+
+// ProjectSubmissionResponse represents project submit workflow output.
+type ProjectSubmissionResponse struct {
+	Project         *ProjectResponse                  `json:"project"`
+	ApprovalRequest *approval.ApprovalRequestResponse `json:"approval_request"`
 }
 
 // CreateWBSInput represents the input for creating a WBS node.
@@ -177,7 +214,11 @@ type Service interface {
 	ListProjects(ctx context.Context, page, perPage int, status string) ([]ProjectResponse, int64, error)
 	GetProjectBudgetOverview(ctx context.Context) (*ProjectBudgetPortfolioResponse, error)
 	UpdateProject(ctx context.Context, id uuid.UUID, input UpdateProjectInput) (*ProjectResponse, error)
+	SubmitProject(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*ProjectSubmissionResponse, error)
+	ApplyApprovalStatus(ctx context.Context, id uuid.UUID, approvalStatus string) error
 	SetBudgetChecker(bc BudgetChecker)
+	SetBudgetValueProvider(provider BudgetValueProvider)
+	SetApprovalRequester(requester ApprovalRequester)
 
 	CreateWBS(ctx context.Context, projectID uuid.UUID, input CreateWBSInput) (*WBSResponse, error)
 	GetWBSTree(ctx context.Context, projectID uuid.UUID) ([]*WBSResponse, error)
@@ -188,8 +229,10 @@ type Service interface {
 
 // service implements Service.
 type service struct {
-	repo          Repository
-	budgetChecker BudgetChecker
+	repo                Repository
+	budgetChecker       BudgetChecker
+	budgetValueProvider BudgetValueProvider
+	approvalRequester   ApprovalRequester
 }
 
 // NewService creates a new project service.
@@ -204,6 +247,16 @@ func (s *service) SetBudgetChecker(bc BudgetChecker) {
 	s.budgetChecker = bc
 }
 
+// SetBudgetValueProvider sets the source for approval routing value.
+func (s *service) SetBudgetValueProvider(provider BudgetValueProvider) {
+	s.budgetValueProvider = provider
+}
+
+// SetApprovalRequester sets the approval workflow dependency.
+func (s *service) SetApprovalRequester(requester ApprovalRequester) {
+	s.approvalRequester = requester
+}
+
 func (s *service) CreateProject(ctx context.Context, input CreateProjectInput) (*ProjectResponse, error) {
 	// Check if project code already exists
 	_, err := s.repo.GetProjectByCode(ctx, input.ProjectCode)
@@ -214,8 +267,11 @@ func (s *service) CreateProject(ctx context.Context, input CreateProjectInput) (
 		return nil, fmt.Errorf("checking project code: %w", err)
 	}
 
-	if input.Status == "active" {
-		return nil, ErrBudgetRequired
+	if input.Status == "" {
+		input.Status = "draft"
+	}
+	if input.Status != "draft" {
+		return nil, ErrManualStatusChange
 	}
 
 	// Parse dates
@@ -358,17 +414,8 @@ func (s *service) UpdateProject(ctx context.Context, id uuid.UUID, input UpdateP
 		return nil, fmt.Errorf("getting project: %w", err)
 	}
 
-	// Budget validation: if status is changing to "active", verify a project budget exists
-	if input.Status == "active" && existing.Status != "active" {
-		if s.budgetChecker != nil {
-			hasBudget, err := s.budgetChecker.HasProjectBudget(ctx, id)
-			if err != nil {
-				return nil, fmt.Errorf("checking project budget: %w", err)
-			}
-			if !hasBudget {
-				return nil, ErrBudgetRequired
-			}
-		}
+	if input.Status != "" && input.Status != existing.Status {
+		return nil, ErrManualStatusChange
 	}
 
 	startDate := parseDateToPgtype(input.StartDate)
@@ -380,13 +427,119 @@ func (s *service) UpdateProject(ctx context.Context, id uuid.UUID, input UpdateP
 		Location:  textToPgtype(input.Location),
 		StartDate: startDate,
 		EndDate:   endDate,
-		Status:    input.Status,
+		Status:    existing.Status,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("updating project: %w", err)
 	}
 
 	return toProjectResponse(project), nil
+}
+
+func (s *service) SubmitProject(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*ProjectSubmissionResponse, error) {
+	if s.approvalRequester == nil {
+		return nil, ErrApprovalRequired
+	}
+
+	project, err := s.repo.GetProjectByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrProjectNotFound
+		}
+		return nil, fmt.Errorf("getting project: %w", err)
+	}
+
+	if !submittableStatuses[project.Status] {
+		return nil, ErrProjectNotReady
+	}
+
+	if s.budgetChecker != nil {
+		hasBudget, err := s.budgetChecker.HasProjectBudget(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("checking project budget: %w", err)
+		}
+		if !hasBudget {
+			return nil, ErrBudgetRequired
+		}
+	}
+
+	if latest, err := s.approvalRequester.GetLatestRequestByObject(ctx, "project", id); err == nil {
+		if pendingApprovalStatuses[latest.Status] {
+			return nil, ErrApprovalInProgress
+		}
+	} else if !errors.Is(err, approval.ErrRequestNotFound) {
+		return nil, fmt.Errorf("checking project approval request: %w", err)
+	}
+
+	approvalValue := numericToFloat64(project.TotalBudget)
+	if s.budgetValueProvider != nil {
+		value, err := s.budgetValueProvider.GetProjectApprovalValue(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("getting project budget value: %w", err)
+		}
+		approvalValue = value
+	}
+
+	request, err := s.approvalRequester.SubmitForApproval(ctx, userID, approval.SubmitApprovalInput{
+		ObjectType: "project",
+		ObjectID:   id.String(),
+		Value:      approvalValue,
+	})
+	if err != nil {
+		if errors.Is(err, approval.ErrNoMatchingMatrix) {
+			return nil, ErrApprovalRequired
+		}
+		return nil, fmt.Errorf("submitting project approval: %w", err)
+	}
+
+	updated, err := s.repo.UpdateProjectStatus(ctx, id, "submitted")
+	if err != nil {
+		return nil, fmt.Errorf("updating project status: %w", err)
+	}
+
+	return &ProjectSubmissionResponse{
+		Project:         toProjectResponse(updated),
+		ApprovalRequest: request,
+	}, nil
+}
+
+func (s *service) ApplyApprovalStatus(ctx context.Context, id uuid.UUID, approvalStatus string) error {
+	project, err := s.repo.GetProjectByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrProjectNotFound
+		}
+		return fmt.Errorf("getting project: %w", err)
+	}
+
+	if project.Status == "completed" || project.Status == "cancelled" {
+		return ErrProjectNotReady
+	}
+
+	targetStatus := ""
+	switch approvalStatus {
+	case "submitted":
+		targetStatus = "submitted"
+	case "in_review":
+		targetStatus = "in_review"
+	case "approved":
+		targetStatus = "active"
+	case "rejected":
+		targetStatus = "rejected"
+	case "need_revision":
+		targetStatus = "need_revision"
+	default:
+		return ErrInvalidStatus
+	}
+
+	if project.Status == targetStatus {
+		return nil
+	}
+
+	if _, err := s.repo.UpdateProjectStatus(ctx, id, targetStatus); err != nil {
+		return fmt.Errorf("updating project status: %w", err)
+	}
+	return nil
 }
 
 func (s *service) CreateWBS(ctx context.Context, projectID uuid.UUID, input CreateWBSInput) (*WBSResponse, error) {

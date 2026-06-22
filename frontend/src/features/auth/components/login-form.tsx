@@ -38,10 +38,11 @@ export function LoginForm() {
       )}
 
       <Input
-        label="Username or Email"
-        type="text"
+        label="Email Address"
+        type="email"
         autoComplete="username"
-        placeholder="admin"
+        placeholder="company@example.com"
+        helperText="Vendor users must sign in with the company email used during registration."
         error={errors.email?.message}
         {...register('email')}
       />

@@ -9,6 +9,7 @@ export type ApprovalStatus =
   | 'escalated';
 
 export type ApprovalObjectType =
+  | 'project'
   | 'purchase_request'
   | 'rfq'
   | 'award'
@@ -126,6 +127,7 @@ export interface CreateDelegateRequest {
 // --- Constants ---
 
 export const APPROVAL_OBJECT_TYPE_OPTIONS: Array<{ value: ApprovalObjectType; label: string }> = [
+  { value: 'project', label: 'Project' },
   { value: 'purchase_request', label: 'Purchase Request' },
   { value: 'rfq', label: 'RFQ' },
   { value: 'award', label: 'Award' },
