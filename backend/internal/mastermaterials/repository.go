@@ -20,6 +20,10 @@ type materialRecord struct {
 	MaterialName            string
 	Specification           string
 	Unit                    string
+	ReferencePrice          float64
+	Currency                string
+	PriceBasis              string
+	PriceUpdatedAt          *time.Time
 	DefaultProcurementRoute string
 	LeadTimeDays            int32
 	Criticality             string
@@ -36,6 +40,9 @@ type createParams struct {
 	MaterialName            string
 	Specification           string
 	Unit                    string
+	ReferencePrice          float64
+	Currency                string
+	PriceBasis              string
 	DefaultProcurementRoute string
 	LeadTimeDays            int32
 	Criticality             string
@@ -49,6 +56,9 @@ type updateParams struct {
 	MaterialName            string
 	Specification           string
 	Unit                    string
+	ReferencePrice          float64
+	Currency                string
+	PriceBasis              string
 	DefaultProcurementRoute string
 	LeadTimeDays            int32
 	Criticality             string
@@ -89,6 +99,10 @@ func (r *repository) ListMaterials(ctx context.Context, input ListInput) ([]mate
 			material_name,
 			specification,
 			unit,
+			reference_price,
+			currency,
+			price_basis,
+			price_updated_at,
 			default_procurement_route,
 			lead_time_days,
 			criticality,
@@ -157,12 +171,16 @@ func (r *repository) CreateMaterial(ctx context.Context, input createParams) (ma
 			material_name,
 			specification,
 			unit,
+			reference_price,
+			currency,
+			price_basis,
+			price_updated_at,
 			default_procurement_route,
 			lead_time_days,
 			criticality,
 			is_active,
 			notes
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $7 > 0 THEN NOW() ELSE NULL END, $10, $11, $12, $13, $14)
 		RETURNING
 			id,
 			material_code,
@@ -171,6 +189,10 @@ func (r *repository) CreateMaterial(ctx context.Context, input createParams) (ma
 			material_name,
 			specification,
 			unit,
+			reference_price,
+			currency,
+			price_basis,
+			price_updated_at,
 			default_procurement_route,
 			lead_time_days,
 			criticality,
@@ -185,6 +207,9 @@ func (r *repository) CreateMaterial(ctx context.Context, input createParams) (ma
 		input.MaterialName,
 		input.Specification,
 		input.Unit,
+		input.ReferencePrice,
+		input.Currency,
+		input.PriceBasis,
 		input.DefaultProcurementRoute,
 		input.LeadTimeDays,
 		input.Criticality,
@@ -208,11 +233,23 @@ func (r *repository) UpdateMaterial(ctx context.Context, id uuid.UUID, input upd
 			material_name = $4,
 			specification = $5,
 			unit = $6,
-			default_procurement_route = $7,
-			lead_time_days = $8,
-			criticality = $9,
-			is_active = $10,
-			notes = $11,
+			reference_price = $7,
+			currency = $8,
+			price_basis = $9,
+			price_updated_at = CASE
+				WHEN $7 > 0 AND (
+					reference_price IS DISTINCT FROM $7
+					OR currency IS DISTINCT FROM $8
+					OR price_basis IS DISTINCT FROM $9
+				) THEN NOW()
+				WHEN $7 = 0 THEN NULL
+				ELSE price_updated_at
+			END,
+			default_procurement_route = $10,
+			lead_time_days = $11,
+			criticality = $12,
+			is_active = $13,
+			notes = $14,
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING
@@ -223,6 +260,10 @@ func (r *repository) UpdateMaterial(ctx context.Context, id uuid.UUID, input upd
 			material_name,
 			specification,
 			unit,
+			reference_price,
+			currency,
+			price_basis,
+			price_updated_at,
 			default_procurement_route,
 			lead_time_days,
 			criticality,
@@ -237,6 +278,9 @@ func (r *repository) UpdateMaterial(ctx context.Context, id uuid.UUID, input upd
 		input.MaterialName,
 		input.Specification,
 		input.Unit,
+		input.ReferencePrice,
+		input.Currency,
+		input.PriceBasis,
 		input.DefaultProcurementRoute,
 		input.LeadTimeDays,
 		input.Criticality,
@@ -260,9 +304,11 @@ func (r *repository) GetStats(ctx context.Context) (*StatsResponse, error) {
 		SELECT
 			COUNT(*) AS total,
 			COUNT(*) FILTER (WHERE is_active = true) AS active,
-			COUNT(*) FILTER (WHERE is_active = false) AS inactive
+			COUNT(*) FILTER (WHERE is_active = false) AS inactive,
+			COUNT(*) FILTER (WHERE is_active = true AND reference_price > 0) AS priced,
+			COUNT(*) FILTER (WHERE is_active = true AND reference_price = 0) AS missing_price
 		FROM master_materials
-	`).Scan(&stats.Total, &stats.Active, &stats.Inactive); err != nil {
+	`).Scan(&stats.Total, &stats.Active, &stats.Inactive, &stats.Priced, &stats.MissingPrice); err != nil {
 		return nil, err
 	}
 
@@ -348,6 +394,10 @@ func scanMaterial(row pgx.Row) (materialRecord, error) {
 		&record.MaterialName,
 		&record.Specification,
 		&record.Unit,
+		&record.ReferencePrice,
+		&record.Currency,
+		&record.PriceBasis,
+		&record.PriceUpdatedAt,
 		&record.DefaultProcurementRoute,
 		&record.LeadTimeDays,
 		&record.Criticality,

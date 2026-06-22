@@ -1,10 +1,9 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useMemo } from 'react';
 import {
   useReactTable,
   getCoreRowModel,
   createColumnHelper,
   flexRender,
-  type CellContext,
 } from '@tanstack/react-table';
 import {
   Table,
@@ -14,7 +13,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui';
-import { useWBSAllocations, useUpdateWBSAllocation } from '../hooks/use-wbs-allocations';
+import { useWBSAllocations } from '../hooks/use-wbs-allocations';
 import { useProjectBudget } from '../hooks/use-project-budget';
 import type { WBSAllocation } from '../types/project-budget';
 
@@ -34,138 +33,20 @@ function formatIDR(value: number): string {
   }).format(value);
 }
 
-/**
- * Editable cell component for allocated budget inline editing.
- */
-function EditableAllocationCell({
-  getValue,
-  row,
-  onSave,
-  projectBudgetTotal,
-  totalAllocated,
-}: CellContext<WBSAllocation, number> & {
-  onSave: (wbsId: string, value: number) => void;
-  projectBudgetTotal: number;
-  totalAllocated: number;
-}) {
-  const initialValue = getValue();
-  const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState(String(initialValue));
-  const [error, setError] = useState('');
-
-  const handleEdit = () => {
-    setEditValue(String(initialValue));
-    setError('');
-    setIsEditing(true);
-  };
-
-  const handleCancel = () => {
-    setIsEditing(false);
-    setError('');
-  };
-
-  const handleSave = () => {
-    const numericValue = Number(editValue);
-
-    if (isNaN(numericValue) || numericValue < 0) {
-      setError('Value must be a non-negative number');
-      return;
-    }
-
-    // Validate: sum of all allocations (with this new value) <= project budget
-    const otherAllocations = totalAllocated - initialValue;
-    const newTotal = otherAllocations + numericValue;
-
-    if (newTotal > projectBudgetTotal) {
-      const available = projectBudgetTotal - otherAllocations;
-      setError(`Exceeds project budget. Available: ${formatIDR(Math.max(0, available))}`);
-      return;
-    }
-
-    setIsEditing(false);
-    setError('');
-    onSave(row.original.wbsId, numericValue);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleSave();
-    } else if (e.key === 'Escape') {
-      handleCancel();
-    }
-  };
-
-  if (!isEditing) {
-    return (
-      <button
-        type="button"
-        onClick={handleEdit}
-        className="w-full cursor-pointer rounded px-2 py-1 text-left hover:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
-        aria-label={`Edit allocation for ${row.original.wbsName}`}
-      >
-        {formatIDR(initialValue)}
-      </button>
-    );
-  }
-
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center gap-1">
-        <input
-          type="number"
-          min="0"
-          value={editValue}
-          onChange={(e) => setEditValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          onBlur={handleSave}
-          className="w-full rounded border border-secondary-300 px-2 py-1 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-          aria-label={`Allocation amount for ${row.original.wbsName}`}
-          autoFocus
-        />
-      </div>
-      {error && (
-        <p className="text-xs text-red-600" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 const columnHelper = createColumnHelper<WBSAllocation>();
 
 export function WBSBudgetAllocationTable({ projectId }: WBSBudgetAllocationTableProps) {
   const { data: allocations = [], isLoading: allocationsLoading } = useWBSAllocations(projectId);
   const { data: projectBudget, isLoading: budgetLoading } = useProjectBudget(projectId);
-  const updateAllocation = useUpdateWBSAllocation(projectId);
-
-  const [allocationError, setAllocationError] = useState('');
 
   const projectBudgetTotal = projectBudget?.totalAmount ?? 0;
 
   const totalAllocated = useMemo(
-    () => allocations.reduce((sum, a) => sum + a.allocatedBudget, 0),
-    [allocations],
+    () => projectBudget?.totalWbsAllocated ?? allocations.reduce((sum, a) => sum + a.allocatedBudget, 0),
+    [allocations, projectBudget?.totalWbsAllocated],
   );
 
   const remainingBudget = projectBudgetTotal - totalAllocated;
-
-  const handleSaveAllocation = useCallback(
-    (wbsId: string, value: number) => {
-      setAllocationError('');
-      updateAllocation.mutate(
-        { wbsId, data: { allocatedBudget: value } },
-        {
-          onError: (err: Error) => {
-            setAllocationError(
-              err.message || 'Failed to update allocation. Please try again.',
-            );
-          },
-        },
-      );
-    },
-    [updateAllocation],
-  );
 
   const columns = useMemo(
     () => [
@@ -181,14 +62,7 @@ export function WBSBudgetAllocationTable({ projectId }: WBSBudgetAllocationTable
       }),
       columnHelper.accessor('allocatedBudget', {
         header: 'Allocated Budget',
-        cell: (info) => (
-          <EditableAllocationCell
-            {...info}
-            onSave={handleSaveAllocation}
-            projectBudgetTotal={projectBudgetTotal}
-            totalAllocated={totalAllocated}
-          />
-        ),
+        cell: (info) => formatIDR(info.getValue()),
       }),
       columnHelper.accessor('committedAmount', {
         header: 'Committed',
@@ -210,7 +84,7 @@ export function WBSBudgetAllocationTable({ projectId }: WBSBudgetAllocationTable
         },
       }),
     ],
-    [handleSaveAllocation, projectBudgetTotal, totalAllocated],
+    [],
   );
 
   const table = useReactTable({
@@ -257,28 +131,18 @@ export function WBSBudgetAllocationTable({ projectId }: WBSBudgetAllocationTable
         </div>
       </div>
 
-      {/* Error messages */}
-      {allocationError && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">
-          {allocationError}
-        </div>
-      )}
-
       {remainingBudget < 0 && (
         <div className="rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">
           Total WBS allocations exceed the project budget by{' '}
-          <strong>{formatIDR(Math.abs(remainingBudget))}</strong>. Please reduce allocations.
+          <strong>{formatIDR(Math.abs(remainingBudget))}</strong>. Adjust budget lines or
+          request a project budget increase.
         </div>
-      )}
-
-      {updateAllocation.isPending && (
-        <div className="text-sm text-secondary-500">Saving allocation...</div>
       )}
 
       {/* WBS allocation table */}
       {allocations.length === 0 ? (
         <div className="py-8 text-center text-secondary-500">
-          No WBS found for this project. Create WBS items first to allocate budget.
+          No WBS found for this project. Create WBS items and budget lines first.
         </div>
       ) : (
         <Table aria-label="WBS budget allocation table">

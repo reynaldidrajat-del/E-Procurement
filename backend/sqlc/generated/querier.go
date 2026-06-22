@@ -453,6 +453,7 @@ type Querier interface {
 	UpdateProcurementPackageStatus(ctx context.Context, arg UpdateProcurementPackageStatusParams) error
 	UpdateProcurementPlan(ctx context.Context, arg UpdateProcurementPlanParams) (ProcurementPlan, error)
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error)
+	UpdateProjectStatus(ctx context.Context, arg UpdateProjectStatusParams) (Project, error)
 	UpdatePurchaseOrderStatus(ctx context.Context, arg UpdatePurchaseOrderStatusParams) error
 	UpdatePurchaseRequest(ctx context.Context, arg UpdatePurchaseRequestParams) (PurchaseRequest, error)
 	UpdatePurchaseRequestEstimatedValue(ctx context.Context, arg UpdatePurchaseRequestEstimatedValueParams) error

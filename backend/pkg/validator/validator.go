@@ -130,8 +130,9 @@ func validateVendorStatus(fl validator.FieldLevel) bool {
 
 func validateProjectStatus(fl validator.FieldLevel) bool {
 	validStatuses := map[string]bool{
-		"draft": true, "active": true, "on_hold": true,
-		"completed": true, "cancelled": true,
+		"draft": true, "submitted": true, "in_review": true,
+		"need_revision": true, "rejected": true, "active": true,
+		"on_hold": true, "completed": true, "cancelled": true,
 	}
 	return validStatuses[fl.Field().String()]
 }

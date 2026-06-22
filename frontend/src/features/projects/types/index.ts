@@ -1,6 +1,17 @@
 import type { BaseEntity } from '@/types';
 
-export type ProjectStatus = 'draft' | 'active' | 'on_hold' | 'completed' | 'cancelled';
+export type ProjectStatus =
+  | 'draft'
+  | 'submitted'
+  | 'in_review'
+  | 'need_revision'
+  | 'rejected'
+  | 'active'
+  | 'on_hold'
+  | 'completed'
+  | 'cancelled';
+
+export type ProjectApprovalStatus = 'submitted' | 'in_review' | 'approved' | 'rejected' | 'need_revision';
 
 export interface Project extends BaseEntity {
   projectCode: string;
@@ -172,7 +183,16 @@ export interface UpdateProjectRequest {
   location?: string | undefined;
   startDate?: string | undefined;
   endDate?: string | undefined;
-  status: ProjectStatus;
+}
+
+export interface ProjectApprovalSubmission {
+  project: Project;
+  approvalRequest: {
+    id: string;
+    objectType: 'project';
+    objectId: string;
+    status: ProjectApprovalStatus;
+  };
 }
 
 export interface CreateWBSRequest {

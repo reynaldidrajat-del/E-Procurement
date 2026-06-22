@@ -59,9 +59,17 @@ export interface BOQLineAvailable {
   remainingQuantity: number;
 }
 
-type BOQSummaryResponse = Omit<BOQSummary, 'lines'> & {
+type BOQSummaryResponse = Partial<Omit<BOQSummary, 'lines'>> & {
+  totalBoqValue?: number | undefined;
+  budgetUtilization?: number | undefined;
   lines?: BOQLine[] | null;
 };
+
+function calculateActiveBOQTotal(lines: BOQLine[]): number {
+  return lines.reduce((total, line) => (
+    line.status === 'active' ? total + line.totalPrice : total
+  ), 0);
+}
 
 // --- BOQ Line CRUD ---
 
@@ -72,9 +80,20 @@ export async function listBOQLines(
   const response = await apiClient.get<ApiResponse<BOQSummaryResponse>>(
     `/projects/${projectId}/wbs/${wbsId}/boq`,
   );
+  const data = response.data.data;
+  const lines = normalizeApiArray(data.lines);
+  const totalBOQValue = data.totalBOQValue ?? data.totalBoqValue ?? calculateActiveBOQTotal(lines);
+  const allocatedBudget = data.allocatedBudget ?? 0;
+  const overBudgetAmount = data.overBudgetAmount ?? Math.max(totalBOQValue - allocatedBudget, 0);
+
   return {
-    ...response.data.data,
-    lines: normalizeApiArray(response.data.data.lines),
+    wbsId: data.wbsId ?? wbsId,
+    totalBOQValue,
+    allocatedBudget,
+    budgetUtilizationPercent: data.budgetUtilizationPercent ?? data.budgetUtilization ?? 0,
+    isOverBudget: data.isOverBudget ?? overBudgetAmount > 0,
+    overBudgetAmount,
+    lines,
   };
 }
 

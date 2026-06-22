@@ -15,6 +15,11 @@ const (
 	maxPerPage     = 100
 )
 
+const (
+	defaultCurrency   = "IDR"
+	defaultPriceBasis = "estimate"
+)
+
 var (
 	ErrMaterialNotFound   = errors.New("master material not found")
 	ErrMaterialCodeExists = errors.New("master material code already exists")
@@ -33,47 +38,57 @@ type ListInput struct {
 }
 
 type CreateMaterialInput struct {
-	MaterialCode            string `json:"material_code" validate:"required,max=50"`
-	Category                string `json:"category" validate:"required,max=120"`
-	Subcategory             string `json:"subcategory,omitempty" validate:"omitempty,max=120"`
-	MaterialName            string `json:"material_name" validate:"required,max=200"`
-	Specification           string `json:"specification,omitempty" validate:"omitempty,max=1000"`
-	Unit                    string `json:"unit" validate:"required,max=50"`
-	DefaultProcurementRoute string `json:"default_procurement_route,omitempty" validate:"omitempty,max=50"`
-	LeadTimeDays            int32  `json:"lead_time_days,omitempty" validate:"omitempty,gte=0,lte=365"`
-	Criticality             string `json:"criticality,omitempty" validate:"omitempty,oneof=low normal high critical"`
-	IsActive                *bool  `json:"is_active,omitempty"`
-	Notes                   string `json:"notes,omitempty" validate:"omitempty,max=2000"`
+	MaterialCode            string  `json:"material_code" validate:"required,max=50"`
+	Category                string  `json:"category" validate:"required,max=120"`
+	Subcategory             string  `json:"subcategory,omitempty" validate:"omitempty,max=120"`
+	MaterialName            string  `json:"material_name" validate:"required,max=200"`
+	Specification           string  `json:"specification,omitempty" validate:"omitempty,max=1000"`
+	Unit                    string  `json:"unit" validate:"required,max=50"`
+	ReferencePrice          float64 `json:"reference_price,omitempty" validate:"omitempty,gte=0,lte=999999999999.99"`
+	Currency                string  `json:"currency,omitempty" validate:"omitempty,len=3"`
+	PriceBasis              string  `json:"price_basis,omitempty" validate:"omitempty,oneof=estimate last_purchase vendor_catalog budgetary_quote contract"`
+	DefaultProcurementRoute string  `json:"default_procurement_route,omitempty" validate:"omitempty,max=50"`
+	LeadTimeDays            int32   `json:"lead_time_days,omitempty" validate:"omitempty,gte=0,lte=365"`
+	Criticality             string  `json:"criticality,omitempty" validate:"omitempty,oneof=low normal high critical"`
+	IsActive                *bool   `json:"is_active,omitempty"`
+	Notes                   string  `json:"notes,omitempty" validate:"omitempty,max=2000"`
 }
 
 type UpdateMaterialInput struct {
-	Category                string `json:"category" validate:"required,max=120"`
-	Subcategory             string `json:"subcategory,omitempty" validate:"omitempty,max=120"`
-	MaterialName            string `json:"material_name" validate:"required,max=200"`
-	Specification           string `json:"specification,omitempty" validate:"omitempty,max=1000"`
-	Unit                    string `json:"unit" validate:"required,max=50"`
-	DefaultProcurementRoute string `json:"default_procurement_route,omitempty" validate:"omitempty,max=50"`
-	LeadTimeDays            int32  `json:"lead_time_days,omitempty" validate:"omitempty,gte=0,lte=365"`
-	Criticality             string `json:"criticality,omitempty" validate:"omitempty,oneof=low normal high critical"`
-	IsActive                bool   `json:"is_active"`
-	Notes                   string `json:"notes,omitempty" validate:"omitempty,max=2000"`
+	Category                string  `json:"category" validate:"required,max=120"`
+	Subcategory             string  `json:"subcategory,omitempty" validate:"omitempty,max=120"`
+	MaterialName            string  `json:"material_name" validate:"required,max=200"`
+	Specification           string  `json:"specification,omitempty" validate:"omitempty,max=1000"`
+	Unit                    string  `json:"unit" validate:"required,max=50"`
+	ReferencePrice          float64 `json:"reference_price,omitempty" validate:"omitempty,gte=0,lte=999999999999.99"`
+	Currency                string  `json:"currency,omitempty" validate:"omitempty,len=3"`
+	PriceBasis              string  `json:"price_basis,omitempty" validate:"omitempty,oneof=estimate last_purchase vendor_catalog budgetary_quote contract"`
+	DefaultProcurementRoute string  `json:"default_procurement_route,omitempty" validate:"omitempty,max=50"`
+	LeadTimeDays            int32   `json:"lead_time_days,omitempty" validate:"omitempty,gte=0,lte=365"`
+	Criticality             string  `json:"criticality,omitempty" validate:"omitempty,oneof=low normal high critical"`
+	IsActive                bool    `json:"is_active"`
+	Notes                   string  `json:"notes,omitempty" validate:"omitempty,max=2000"`
 }
 
 type MaterialResponse struct {
-	ID                      uuid.UUID `json:"id"`
-	MaterialCode            string    `json:"material_code"`
-	Category                string    `json:"category"`
-	Subcategory             string    `json:"subcategory"`
-	MaterialName            string    `json:"material_name"`
-	Specification           string    `json:"specification"`
-	Unit                    string    `json:"unit"`
-	DefaultProcurementRoute string    `json:"default_procurement_route"`
-	LeadTimeDays            int32     `json:"lead_time_days"`
-	Criticality             string    `json:"criticality"`
-	IsActive                bool      `json:"is_active"`
-	Notes                   string    `json:"notes"`
-	CreatedAt               time.Time `json:"created_at"`
-	UpdatedAt               time.Time `json:"updated_at"`
+	ID                      uuid.UUID  `json:"id"`
+	MaterialCode            string     `json:"material_code"`
+	Category                string     `json:"category"`
+	Subcategory             string     `json:"subcategory"`
+	MaterialName            string     `json:"material_name"`
+	Specification           string     `json:"specification"`
+	Unit                    string     `json:"unit"`
+	ReferencePrice          float64    `json:"reference_price"`
+	Currency                string     `json:"currency"`
+	PriceBasis              string     `json:"price_basis"`
+	PriceUpdatedAt          *time.Time `json:"price_updated_at,omitempty"`
+	DefaultProcurementRoute string     `json:"default_procurement_route"`
+	LeadTimeDays            int32      `json:"lead_time_days"`
+	Criticality             string     `json:"criticality"`
+	IsActive                bool       `json:"is_active"`
+	Notes                   string     `json:"notes"`
+	CreatedAt               time.Time  `json:"created_at"`
+	UpdatedAt               time.Time  `json:"updated_at"`
 }
 
 type CategoryCount struct {
@@ -82,10 +97,12 @@ type CategoryCount struct {
 }
 
 type StatsResponse struct {
-	Total      int64           `json:"total"`
-	Active     int64           `json:"active"`
-	Inactive   int64           `json:"inactive"`
-	Categories []CategoryCount `json:"categories"`
+	Total        int64           `json:"total"`
+	Active       int64           `json:"active"`
+	Inactive     int64           `json:"inactive"`
+	Priced       int64           `json:"priced"`
+	MissingPrice int64           `json:"missing_price"`
+	Categories   []CategoryCount `json:"categories"`
 }
 
 type Service interface {
@@ -126,6 +143,9 @@ func (s *service) CreateMaterial(ctx context.Context, input CreateMaterialInput)
 		MaterialName:            strings.TrimSpace(input.MaterialName),
 		Specification:           strings.TrimSpace(input.Specification),
 		Unit:                    strings.TrimSpace(input.Unit),
+		ReferencePrice:          input.ReferencePrice,
+		Currency:                normalizeCurrency(input.Currency),
+		PriceBasis:              normalizePriceBasis(input.PriceBasis),
 		DefaultProcurementRoute: normalizeRoute(input.DefaultProcurementRoute),
 		LeadTimeDays:            normalizeLeadTime(input.LeadTimeDays),
 		Criticality:             normalizeCriticality(input.Criticality),
@@ -147,6 +167,9 @@ func (s *service) UpdateMaterial(ctx context.Context, id uuid.UUID, input Update
 		MaterialName:            strings.TrimSpace(input.MaterialName),
 		Specification:           strings.TrimSpace(input.Specification),
 		Unit:                    strings.TrimSpace(input.Unit),
+		ReferencePrice:          input.ReferencePrice,
+		Currency:                normalizeCurrency(input.Currency),
+		PriceBasis:              normalizePriceBasis(input.PriceBasis),
 		DefaultProcurementRoute: normalizeRoute(input.DefaultProcurementRoute),
 		LeadTimeDays:            normalizeLeadTime(input.LeadTimeDays),
 		Criticality:             normalizeCriticality(input.Criticality),
@@ -274,6 +297,22 @@ func normalizeRoute(value string) string {
 	return trimmed
 }
 
+func normalizeCurrency(value string) string {
+	trimmed := strings.ToUpper(strings.TrimSpace(value))
+	if trimmed == "" {
+		return defaultCurrency
+	}
+	return trimmed
+}
+
+func normalizePriceBasis(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return defaultPriceBasis
+	}
+	return trimmed
+}
+
 func normalizeLeadTime(value int32) int32 {
 	if value < 0 {
 		return 0
@@ -308,6 +347,10 @@ func toMaterialResponse(record materialRecord) MaterialResponse {
 		MaterialName:            record.MaterialName,
 		Specification:           record.Specification,
 		Unit:                    record.Unit,
+		ReferencePrice:          record.ReferencePrice,
+		Currency:                record.Currency,
+		PriceBasis:              record.PriceBasis,
+		PriceUpdatedAt:          record.PriceUpdatedAt,
 		DefaultProcurementRoute: record.DefaultProcurementRoute,
 		LeadTimeDays:            record.LeadTimeDays,
 		Criticality:             record.Criticality,

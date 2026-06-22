@@ -18,6 +18,9 @@ var (
 
 // Repository defines the data access interface for BOQ management.
 type Repository interface {
+	// GetWBSLineTargetStatus returns whether a WBS exists in the project and has child nodes.
+	GetWBSLineTargetStatus(ctx context.Context, projectID, wbsID uuid.UUID) (wbsLineTargetStatus, error)
+
 	// CreateBOQLine inserts a new BOQ line item.
 	CreateBOQLine(ctx context.Context, line *BOQLine) (*BOQLine, error)
 
@@ -51,9 +54,36 @@ type repository struct {
 	pool *pgxpool.Pool
 }
 
+type wbsLineTargetStatus struct {
+	Exists      bool
+	HasChildren bool
+}
+
 // NewRepository creates a new BOQ repository.
 func NewRepository(pool *pgxpool.Pool) Repository {
 	return &repository{pool: pool}
+}
+
+func (r *repository) GetWBSLineTargetStatus(ctx context.Context, projectID, wbsID uuid.UUID) (wbsLineTargetStatus, error) {
+	query := `
+		SELECT
+			EXISTS (
+				SELECT 1
+				FROM wbs
+				WHERE id = $2 AND project_id = $1
+			) AS exists,
+			EXISTS (
+				SELECT 1
+				FROM wbs
+				WHERE project_id = $1 AND parent_id = $2
+			) AS has_children`
+
+	var status wbsLineTargetStatus
+	if err := r.pool.QueryRow(ctx, query, projectID, wbsID).Scan(&status.Exists, &status.HasChildren); err != nil {
+		return wbsLineTargetStatus{}, fmt.Errorf("getting WBS line target status: %w", err)
+	}
+
+	return status, nil
 }
 
 func (r *repository) CreateBOQLine(ctx context.Context, line *BOQLine) (*BOQLine, error) {

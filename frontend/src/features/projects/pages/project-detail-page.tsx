@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Badge, Modal, Card, CardHeader, CardTitle, CardContent, Select } from '@/components/ui';
+import { getApiErrorMessage } from '@/lib/api';
 import { formatLocaleDate } from '@/lib/utils';
 import { EditProjectForm } from '../components/edit-project-form';
 import { WBSTreeView } from '../components/wbs-tree-view';
@@ -20,8 +21,9 @@ import { BudgetIncreaseRequestForm } from '../components/budget-increase-request
 import { BudgetIncreaseRequestList } from '../components/budget-increase-request-list';
 import { BudgetTimelineChart } from '../components/budget-timeline-chart';
 import { BudgetVersionHistory } from '../components/budget-version-history';
-import { WBSBudgetTransferPanel } from '../components/wbs-budget-transfer-panel';
 import { useWBSTree } from '../hooks/use-wbs';
+import { useProjectBudget } from '../hooks/use-project-budget';
+import { useSubmitProject } from '../hooks/use-projects';
 import type { Project, WBSNode } from '../types';
 
 interface ProjectDetailPageProps {
@@ -33,6 +35,10 @@ type ActiveTab = 'overview' | 'wbs' | 'cost-codes';
 
 const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'default'> = {
   draft: 'default',
+  submitted: 'info',
+  in_review: 'warning',
+  need_revision: 'warning',
+  rejected: 'danger',
   active: 'success',
   on_hold: 'warning',
   completed: 'info',
@@ -41,6 +47,10 @@ const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'info' | 
 
 const statusLabel: Record<string, string> = {
   draft: 'Draft',
+  submitted: 'Submitted',
+  in_review: 'In Review',
+  need_revision: 'Need Revision',
+  rejected: 'Rejected',
   active: 'Active',
   on_hold: 'On Hold',
   completed: 'Completed',
@@ -90,9 +100,12 @@ export function ProjectDetailPage({ project, onBack }: ProjectDetailPageProps) {
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => setShowEditModal(true)}>
-          Edit Project
-        </Button>
+        <div className="flex flex-wrap gap-2 lg:justify-end">
+          <ProjectWorkflowAction project={project} />
+          <Button variant="outline" size="sm" onClick={() => setShowEditModal(true)}>
+            Edit Project
+          </Button>
+        </div>
       </div>
 
       <div className="mb-6 border-b border-secondary-200">
@@ -256,6 +269,44 @@ export function ProjectDetailPage({ project, onBack }: ProjectDetailPageProps) {
   );
 }
 
+const submittableProjectStatuses = new Set<Project['status']>([
+  'draft',
+  'need_revision',
+  'rejected',
+]);
+
+function ProjectWorkflowAction({ project }: { project: Project }) {
+  const { data: projectBudget, isLoading: isBudgetLoading } = useProjectBudget(project.id);
+  const submitProject = useSubmitProject(project.id);
+  const isSubmittable = submittableProjectStatuses.has(project.status);
+
+  if (!isSubmittable) {
+    return null;
+  }
+
+  const budgetReady = projectBudget?.status === 'active' || projectBudget?.status === 'revised';
+  const disabled = isBudgetLoading || !budgetReady;
+
+  return (
+    <div className="flex flex-col items-start gap-1 sm:items-end">
+      <Button
+        size="sm"
+        onClick={() => submitProject.mutate()}
+        isLoading={submitProject.isPending}
+        disabled={disabled}
+        title={budgetReady ? 'Submit project for approval' : 'Activate project budget before submit'}
+      >
+        Submit for Approval
+      </Button>
+      {submitProject.error && (
+        <p className="text-xs text-red-600">
+          {getApiErrorMessage(submitProject.error, 'Failed to submit project approval.')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ProjectOverviewCard({ project }: { project: Project }) {
   return (
     <Card>
@@ -315,19 +366,28 @@ function ProjectBudgetWorkspace({
   onTransferBudgetLine,
   onRequestBudgetIncrease,
 }: ProjectBudgetWorkspaceProps) {
+  const { data: projectBudget, isLoading: isProjectBudgetLoading } = useProjectBudget(projectId);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 rounded-lg border border-secondary-200 bg-white px-4 py-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-base font-semibold text-secondary-900">Budget Control</h2>
           <p className="mt-1 text-sm text-secondary-500">
-            Manage project budget, WBS allocations, transfers, and approved budget changes.
+            Manage project budget, budget lines, transfers, and approved budget changes.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={onCreateProjectBudget}>
-            Set Project Budget
-          </Button>
+          {!projectBudget && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onCreateProjectBudget}
+              disabled={isProjectBudgetLoading}
+            >
+              Set Project Budget
+            </Button>
+          )}
           <Button size="sm" variant="outline" onClick={onUploadBudget}>
             Upload Budget
           </Button>
@@ -350,7 +410,7 @@ function ProjectBudgetWorkspace({
         <CardHeader>
           <CardTitle>WBS Budget Allocation</CardTitle>
           <p className="mt-1 text-sm text-secondary-500">
-            Allocate active project budget down to each WBS before BOQ and PR usage.
+            Auto-calculated from WBS budget lines and usage.
           </p>
         </CardHeader>
         <CardContent>
@@ -359,7 +419,6 @@ function ProjectBudgetWorkspace({
       </Card>
 
       <BudgetTimelineChart projectId={projectId} />
-      <WBSBudgetTransferPanel projectId={projectId} />
       <BudgetIncreaseRequestList projectId={projectId} />
       <BudgetVersionHistory projectId={projectId} />
       <BudgetSummary projectId={projectId} />
@@ -369,25 +428,51 @@ function ProjectBudgetWorkspace({
   );
 }
 
-function flattenWBSTree(nodes: WBSNode[]): WBSNode[] {
-  return nodes.flatMap((node) => [
-    node,
-    ...flattenWBSTree(node.children ?? []),
-  ]);
+interface WBSSelectOption {
+  node: WBSNode;
+  label: string;
+  isParent: boolean;
+}
+
+function hasChildWBS(node: WBSNode): boolean {
+  return (node.children?.length ?? 0) > 0;
+}
+
+function flattenWBSSelectOptions(nodes: WBSNode[], prefix = ''): WBSSelectOption[] {
+  return nodes.flatMap((node) => {
+    const isParent = hasChildWBS(node);
+    const label = `${prefix}${node.code} - ${node.name}${isParent ? ' (parent - aggregate only)' : ''}`;
+
+    return [
+      { node, label, isParent },
+      ...flattenWBSSelectOptions(node.children ?? [], `${prefix}  `),
+    ];
+  });
 }
 
 function ProjectBOQWorkspace({ projectId }: { projectId: string }) {
   const { data: wbsTree = [], isLoading } = useWBSTree(projectId);
-  const wbsOptions = useMemo(() => flattenWBSTree(wbsTree), [wbsTree]);
+  const wbsOptions = useMemo(() => flattenWBSSelectOptions(wbsTree), [wbsTree]);
+  const lineTargetOptions = useMemo(
+    () => wbsOptions.filter((option) => !option.isParent),
+    [wbsOptions],
+  );
   const [selectedWbsId, setSelectedWbsId] = useState('');
 
   useEffect(() => {
-    if (!selectedWbsId && wbsOptions[0]) {
-      setSelectedWbsId(wbsOptions[0].id);
+    if (lineTargetOptions.length === 0) {
+      setSelectedWbsId('');
+      return;
     }
-  }, [selectedWbsId, wbsOptions]);
 
-  const selectedWbs = wbsOptions.find((wbs) => wbs.id === selectedWbsId);
+    const selectedOption = lineTargetOptions.find((option) => option.node.id === selectedWbsId);
+    const firstLineTarget = lineTargetOptions[0];
+    if (!selectedOption && firstLineTarget) {
+      setSelectedWbsId(firstLineTarget.node.id);
+    }
+  }, [lineTargetOptions, selectedWbsId]);
+
+  const selectedWbs = lineTargetOptions.find((option) => option.node.id === selectedWbsId)?.node;
 
   if (isLoading) {
     return (
@@ -405,6 +490,14 @@ function ProjectBOQWorkspace({ projectId }: { projectId: string }) {
     );
   }
 
+  if (lineTargetOptions.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed border-secondary-300 p-6 text-center text-sm text-secondary-500">
+        Add a leaf WBS node before managing BOQ lines. Parent WBS totals are accumulated from their child WBS nodes.
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="max-w-xl">
@@ -412,9 +505,11 @@ function ProjectBOQWorkspace({ projectId }: { projectId: string }) {
           label="WBS"
           value={selectedWbsId}
           onChange={(event) => setSelectedWbsId(event.target.value)}
-          options={wbsOptions.map((wbs) => ({
-            value: wbs.id,
-            label: `${wbs.code} - ${wbs.name}`,
+          helperText="Parent WBS nodes are aggregate-only. Add BOQ lines to leaf WBS nodes."
+          options={wbsOptions.map((option) => ({
+            value: option.node.id,
+            label: option.label,
+            disabled: option.isParent,
           }))}
         />
       </div>

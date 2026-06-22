@@ -43,9 +43,6 @@ export const editProjectSchema = z.object({
   location: z.string().max(500, 'Location must not exceed 500 characters').optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  status: z.enum(['draft', 'active', 'on_hold', 'completed', 'cancelled'], {
-    required_error: 'Status is required',
-  }),
 });
 
 export type EditProjectFormValues = z.infer<typeof editProjectSchema>;

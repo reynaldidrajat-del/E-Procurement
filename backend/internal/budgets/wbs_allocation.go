@@ -322,23 +322,29 @@ func (s *wbsAllocationService) ListWBSAllocations(ctx context.Context, projectID
 	}
 
 	wbsInfos := s.listWBSInfo(ctx, projectID)
+	budgetLineAllocations := s.getBudgetLineAllocationsByWBS(ctx, projectID)
 	allocationByWBS := make(map[uuid.UUID]WBSAllocation, len(allocations))
 
-	// Build response
-	totalAllocated := 0.0
 	for _, a := range allocations {
 		allocationByWBS[a.WbsID] = a
-		totalAllocated += a.AllocatedBudget
 	}
 
+	// Build response
+	totalAllocated := s.getTotalBudgetLineAllocation(ctx, projectID)
 	allocationResponses := make([]WBSAllocationResponse, 0, len(wbsInfos))
 	for _, info := range wbsInfos {
-		allocation, ok := allocationByWBS[info.id]
-		if !ok {
-			allocation = WBSAllocation{
-				ProjectID: projectID,
-				WbsID:     info.id,
-			}
+		budgetLineAllocation := budgetLineAllocations[info.id]
+		allocation := WBSAllocation{
+			ProjectID:       projectID,
+			WbsID:           info.id,
+			AllocatedBudget: budgetLineAllocation.AllocatedBudget,
+			CommittedAmount: budgetLineAllocation.CommittedAmount,
+			SpentAmount:     budgetLineAllocation.SpentAmount,
+		}
+		if existing, ok := allocationByWBS[info.id]; ok {
+			allocation.ID = existing.ID
+			allocation.CreatedAt = existing.CreatedAt
+			allocation.UpdatedAt = existing.UpdatedAt
 		}
 
 		resp := toWBSAllocationResponse(allocation, info.code, info.name)
@@ -357,6 +363,7 @@ func (s *wbsAllocationService) ListWBSAllocations(ctx context.Context, projectID
 
 			resp := toWBSAllocationResponse(a, wbsCode, wbsName)
 			allocationResponses = append(allocationResponses, resp)
+			totalAllocated += resp.AllocatedBudget
 		}
 	}
 
@@ -510,6 +517,12 @@ type wbsInfo struct {
 	name string
 }
 
+type budgetLineAllocationSummary struct {
+	AllocatedBudget float64
+	CommittedAmount float64
+	SpentAmount     float64
+}
+
 // listWBSInfo returns all WBS nodes for a project in display order.
 func (s *wbsAllocationService) listWBSInfo(ctx context.Context, projectID uuid.UUID) []wbsInfo {
 	if s.pool == nil {
@@ -534,6 +547,144 @@ func (s *wbsAllocationService) listWBSInfo(ctx context.Context, projectID uuid.U
 	}
 
 	return infos
+}
+
+func (s *wbsAllocationService) getTotalBudgetLineAllocation(ctx context.Context, projectID uuid.UUID) float64 {
+	if s.pool == nil {
+		return 0
+	}
+
+	query := `
+		WITH budget_line_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(approved_budget), 0) AS allocated_budget
+			FROM budget_lines
+			WHERE project_id = $1
+			  AND is_unbudgeted IS NOT TRUE
+			GROUP BY wbs_id
+		),
+		boq_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(total_price), 0) AS boq_total
+			FROM boq_lines
+			WHERE project_id = $1
+			  AND status = 'active'
+			GROUP BY wbs_id
+		)
+		SELECT COALESCE(SUM(
+			CASE
+				WHEN boq_totals.line_count > 0 THEN boq_totals.boq_total
+				ELSE COALESCE(budget_line_totals.allocated_budget, 0)
+			END
+		), 0)
+		FROM wbs
+		LEFT JOIN budget_line_totals ON budget_line_totals.wbs_id = wbs.id
+		LEFT JOIN boq_totals ON boq_totals.wbs_id = wbs.id
+		WHERE wbs.project_id = $1`
+
+	var total float64
+	if err := s.pool.QueryRow(ctx, query, projectID).Scan(&total); err != nil {
+		return 0
+	}
+
+	return total
+}
+
+func (s *wbsAllocationService) getBudgetLineAllocationsByWBS(ctx context.Context, projectID uuid.UUID) map[uuid.UUID]budgetLineAllocationSummary {
+	summaries := make(map[uuid.UUID]budgetLineAllocationSummary)
+	if s.pool == nil {
+		return summaries
+	}
+
+	query := `
+		WITH RECURSIVE line_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(approved_budget), 0) AS allocated_budget,
+				COALESCE(SUM(committed_cost), 0) AS committed_amount,
+				COALESCE(SUM(actual_cost), 0) AS spent_amount
+			FROM budget_lines
+			WHERE project_id = $1
+			  AND is_unbudgeted IS NOT TRUE
+			GROUP BY wbs_id
+		),
+		boq_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(total_price), 0) AS boq_total
+			FROM boq_lines
+			WHERE project_id = $1
+			  AND status = 'active'
+			GROUP BY wbs_id
+		),
+		source_totals AS (
+			SELECT
+				wbs.id AS wbs_id,
+				CASE
+					WHEN boq_totals.line_count > 0 THEN boq_totals.boq_total
+					ELSE COALESCE(line_totals.allocated_budget, 0)
+				END AS allocated_budget,
+				CASE
+					WHEN line_totals.line_count > 0 THEN line_totals.committed_amount
+					ELSE 0
+				END AS committed_amount,
+				CASE
+					WHEN line_totals.line_count > 0 THEN line_totals.spent_amount
+					ELSE 0
+				END AS spent_amount
+			FROM wbs
+			LEFT JOIN line_totals ON line_totals.wbs_id = wbs.id
+			LEFT JOIN boq_totals ON boq_totals.wbs_id = wbs.id
+			WHERE wbs.project_id = $1
+		),
+		wbs_rollup AS (
+			SELECT
+				id AS ancestor_wbs_id,
+				id AS source_wbs_id
+			FROM wbs
+			WHERE project_id = $1
+
+			UNION ALL
+
+			SELECT
+				parent.id AS ancestor_wbs_id,
+				wbs_rollup.source_wbs_id
+			FROM wbs_rollup
+			JOIN wbs child ON child.id = wbs_rollup.ancestor_wbs_id
+			JOIN wbs parent ON parent.id = child.parent_id
+			WHERE parent.project_id = $1
+		)
+		SELECT
+			wbs_rollup.ancestor_wbs_id,
+			COALESCE(SUM(source_totals.allocated_budget), 0),
+			COALESCE(SUM(source_totals.committed_amount), 0),
+			COALESCE(SUM(source_totals.spent_amount), 0)
+		FROM wbs_rollup
+		JOIN source_totals ON source_totals.wbs_id = wbs_rollup.source_wbs_id
+		GROUP BY wbs_rollup.ancestor_wbs_id`
+
+	rows, err := s.pool.Query(ctx, query, projectID)
+	if err != nil {
+		return summaries
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var wbsID uuid.UUID
+		var summary budgetLineAllocationSummary
+		if err := rows.Scan(&wbsID, &summary.AllocatedBudget, &summary.CommittedAmount, &summary.SpentAmount); err != nil {
+			continue
+		}
+		summaries[wbsID] = summary
+	}
+
+	return summaries
 }
 
 // buildWBSMap builds a map of WBS ID -> info for a project.

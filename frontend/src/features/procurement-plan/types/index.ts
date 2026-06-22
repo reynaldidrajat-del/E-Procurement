@@ -67,6 +67,7 @@ export interface RoadmapItem {
 }
 
 export interface BudgetCheckResult {
+  status: 'within_budget' | 'overrun';
   totalEstimatedBudget: number;
   availableBudget: number;
   overrunAmount: number;
@@ -80,7 +81,6 @@ export interface CreatePlanRequest {
 }
 
 export interface CreatePackageRequest {
-  packageCode: string;
   packageName: string;
   wbsId: string;
   costCodeId: string;
@@ -94,7 +94,6 @@ export interface CreatePackageRequest {
 }
 
 export interface UpdatePackageRequest {
-  packageCode: string;
   packageName: string;
   wbsId?: string | undefined;
   costCodeId?: string | undefined;

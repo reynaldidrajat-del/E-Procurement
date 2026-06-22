@@ -16,22 +16,24 @@ import (
 // --- Mock Repository ---
 
 type mockRepository struct {
-	plans       map[uuid.UUID]db.ProcurementPlan
-	packages    map[uuid.UUID]db.ProcurementPackage
-	projects    map[uuid.UUID]db.Project
-	wbs         map[uuid.UUID]db.Wb
-	costCodes   map[uuid.UUID]db.CostCode
-	budgetLines map[uuid.UUID]db.BudgetLine
+	plans                map[uuid.UUID]db.ProcurementPlan
+	packages             map[uuid.UUID]db.ProcurementPackage
+	projects             map[uuid.UUID]db.Project
+	wbs                  map[uuid.UUID]db.Wb
+	costCodes            map[uuid.UUID]db.CostCode
+	budgetLines          map[uuid.UUID]db.BudgetLine
+	activeProjectBudgets map[uuid.UUID]float64
 }
 
 func newMockRepository() *mockRepository {
 	return &mockRepository{
-		plans:       make(map[uuid.UUID]db.ProcurementPlan),
-		packages:    make(map[uuid.UUID]db.ProcurementPackage),
-		projects:    make(map[uuid.UUID]db.Project),
-		wbs:         make(map[uuid.UUID]db.Wb),
-		costCodes:   make(map[uuid.UUID]db.CostCode),
-		budgetLines: make(map[uuid.UUID]db.BudgetLine),
+		plans:                make(map[uuid.UUID]db.ProcurementPlan),
+		packages:             make(map[uuid.UUID]db.ProcurementPackage),
+		projects:             make(map[uuid.UUID]db.Project),
+		wbs:                  make(map[uuid.UUID]db.Wb),
+		costCodes:            make(map[uuid.UUID]db.CostCode),
+		budgetLines:          make(map[uuid.UUID]db.BudgetLine),
+		activeProjectBudgets: make(map[uuid.UUID]float64),
 	}
 }
 
@@ -210,6 +212,14 @@ func (m *mockRepository) GetCostCodeByID(ctx context.Context, id uuid.UUID) (db.
 	return c, nil
 }
 
+func (m *mockRepository) GetActiveProjectBudgetTotal(ctx context.Context, projectID uuid.UUID) (float64, error) {
+	total, ok := m.activeProjectBudgets[projectID]
+	if !ok {
+		return 0, pgx.ErrNoRows
+	}
+	return total, nil
+}
+
 func (m *mockRepository) GetBudgetLineByProjectWBSCostCode(ctx context.Context, projectID, wbsID, costCodeID uuid.UUID) (db.BudgetLine, error) {
 	for _, bl := range m.budgetLines {
 		if bl.ProjectID == projectID && bl.WbsID == wbsID && bl.CostCodeID == costCodeID {
@@ -217,6 +227,16 @@ func (m *mockRepository) GetBudgetLineByProjectWBSCostCode(ctx context.Context, 
 		}
 	}
 	return db.BudgetLine{}, pgx.ErrNoRows
+}
+
+func (m *mockRepository) GetWBSAllocatedBudget(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error) {
+	total := 0.0
+	for _, bl := range m.budgetLines {
+		if bl.ProjectID == projectID && bl.WbsID == wbsID {
+			total += numericToFloat64(bl.ApprovedBudget)
+		}
+	}
+	return total, nil
 }
 
 // --- Mock Budget Validator ---
@@ -350,6 +370,7 @@ func TestAddPackage_Success(t *testing.T) {
 	projectID := seedActiveProject(repo)
 	wbsID := seedWBS(repo, projectID)
 	costCodeID := seedCostCode(repo, projectID)
+	seedBudgetLine(repo, projectID, wbsID, costCodeID, 50000)
 	seedBudgetLine(repo, projectID, wbsID, costCodeID, 500000)
 
 	// Create a plan first
@@ -375,8 +396,8 @@ func TestAddPackage_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
-	if pkg.PackageCode != "PKG-001" {
-		t.Errorf("expected PKG-001, got %s", pkg.PackageCode)
+	if pkg.PackageCode != "PKG-WBS-001-CC-001-001" {
+		t.Errorf("expected generated package code, got %s", pkg.PackageCode)
 	}
 	if pkg.ProcurementRoute != "competitive_rfq" {
 		t.Errorf("expected competitive_rfq, got %s", pkg.ProcurementRoute)
@@ -388,6 +409,7 @@ func TestAddPackage_InvalidDateOrder_RfqAfterPo(t *testing.T) {
 	projectID := seedActiveProject(repo)
 	wbsID := seedWBS(repo, projectID)
 	costCodeID := seedCostCode(repo, projectID)
+	seedBudgetLine(repo, projectID, wbsID, costCodeID, 50000)
 
 	plan, _ := svc.CreatePlan(context.Background(), uuid.New(), CreatePlanInput{
 		ProjectID:  projectID.String(),
@@ -419,6 +441,7 @@ func TestAddPackage_InvalidDateOrder_PoAfterDelivery(t *testing.T) {
 	projectID := seedActiveProject(repo)
 	wbsID := seedWBS(repo, projectID)
 	costCodeID := seedCostCode(repo, projectID)
+	seedBudgetLine(repo, projectID, wbsID, costCodeID, 50000)
 
 	plan, _ := svc.CreatePlan(context.Background(), uuid.New(), CreatePlanInput{
 		ProjectID:  projectID.String(),
@@ -495,6 +518,198 @@ func TestApprovePlan_NoPackages(t *testing.T) {
 	_, err := svc.ApprovePlan(context.Background(), plan.ID, uuid.New())
 	if err != ErrNoPackages {
 		t.Errorf("expected ErrNoPackages, got %v", err)
+	}
+}
+
+func TestCheckBudgetOverrun_ReturnsSummaryWithinBudget(t *testing.T) {
+	svc, repo := setupTestService()
+	projectID := seedActiveProject(repo)
+	wbsID := seedWBS(repo, projectID)
+	costCodeID := seedCostCode(repo, projectID)
+	seedBudgetLine(repo, projectID, wbsID, costCodeID, 500000)
+
+	plan, _ := svc.CreatePlan(context.Background(), uuid.New(), CreatePlanInput{
+		ProjectID:  projectID.String(),
+		PlanName:   "Test Plan",
+		FiscalYear: 2026,
+	})
+
+	_, err := svc.AddPackage(context.Background(), plan.ID, AddPackageInput{
+		PackageCode:         "PKG-001",
+		Description:         "Steel",
+		WbsID:               wbsID.String(),
+		CostCodeID:          costCodeID.String(),
+		EstimatedValue:      100000,
+		ProcurementRoute:    "simple_rfq",
+		RiskLevel:           "low",
+		PlannedRfqDate:      "2026-06-01",
+		PlannedPoDate:       "2026-07-01",
+		PlannedDeliveryDate: "2026-09-01",
+	})
+	if err != nil {
+		t.Fatalf("expected no package error, got %v", err)
+	}
+
+	check, err := svc.CheckBudgetOverrun(context.Background(), plan.ID)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if check == nil {
+		t.Fatal("expected budget check result, got nil")
+	}
+	if check.Status != "within_budget" {
+		t.Errorf("expected within_budget status, got %s", check.Status)
+	}
+	if check.TotalEstimatedBudget != 500000 {
+		t.Errorf("expected total estimated 500000, got %f", check.TotalEstimatedBudget)
+	}
+	if check.AvailableBudget != 500000 {
+		t.Errorf("expected available budget 500000, got %f", check.AvailableBudget)
+	}
+	if check.IsOverrun || check.OverrunAmount != 0 {
+		t.Errorf("expected no overrun, got isOverrun=%v amount=%f", check.IsOverrun, check.OverrunAmount)
+	}
+}
+
+func TestCheckBudgetOverrun_UsesActiveProjectBudgetTotal(t *testing.T) {
+	svc, repo := setupTestService()
+	projectID := seedActiveProject(repo)
+	repo.activeProjectBudgets[projectID] = 1000000000
+	wbsID := seedWBS(repo, projectID)
+	costCodeID := seedCostCode(repo, projectID)
+	seedBudgetLine(repo, projectID, wbsID, costCodeID, 300000000)
+
+	plan, _ := svc.CreatePlan(context.Background(), uuid.New(), CreatePlanInput{
+		ProjectID:  projectID.String(),
+		PlanName:   "Test Plan",
+		FiscalYear: 2026,
+	})
+
+	_, err := svc.AddPackage(context.Background(), plan.ID, AddPackageInput{
+		PackageCode:         "PKG-001",
+		Description:         "Steel",
+		WbsID:               wbsID.String(),
+		CostCodeID:          costCodeID.String(),
+		EstimatedValue:      300000000,
+		ProcurementRoute:    "competitive_rfq",
+		RiskLevel:           "medium",
+		PlannedRfqDate:      "2026-06-01",
+		PlannedPoDate:       "2026-07-01",
+		PlannedDeliveryDate: "2026-09-01",
+	})
+	if err != nil {
+		t.Fatalf("expected no package error, got %v", err)
+	}
+
+	check, err := svc.CheckBudgetOverrun(context.Background(), plan.ID)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if check.AvailableBudget != 1000000000 {
+		t.Errorf("expected available budget 1000000000, got %f", check.AvailableBudget)
+	}
+	if check.OverrunAmount != 0 || check.IsOverrun {
+		t.Errorf("expected no overrun, got isOverrun=%v amount=%f", check.IsOverrun, check.OverrunAmount)
+	}
+}
+
+func TestCheckBudgetOverrun_ReturnsOverrun(t *testing.T) {
+	svc, repo := setupTestService()
+	projectID := seedActiveProject(repo)
+	repo.activeProjectBudgets[projectID] = 100000
+	wbsID := seedWBS(repo, projectID)
+	costCodeID := seedCostCode(repo, projectID)
+	seedBudgetLine(repo, projectID, wbsID, costCodeID, 200000)
+
+	plan, _ := svc.CreatePlan(context.Background(), uuid.New(), CreatePlanInput{
+		ProjectID:  projectID.String(),
+		PlanName:   "Test Plan",
+		FiscalYear: 2026,
+	})
+
+	_, err := svc.AddPackage(context.Background(), plan.ID, AddPackageInput{
+		PackageCode:         "PKG-001",
+		Description:         "Steel",
+		WbsID:               wbsID.String(),
+		CostCodeID:          costCodeID.String(),
+		EstimatedValue:      300000,
+		ProcurementRoute:    "simple_rfq",
+		RiskLevel:           "low",
+		PlannedRfqDate:      "2026-06-01",
+		PlannedPoDate:       "2026-07-01",
+		PlannedDeliveryDate: "2026-09-01",
+	})
+	if err != nil {
+		t.Fatalf("expected no package error, got %v", err)
+	}
+
+	check, err := svc.CheckBudgetOverrun(context.Background(), plan.ID)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if check == nil {
+		t.Fatal("expected budget check result, got nil")
+	}
+	if check.Status != "overrun" {
+		t.Errorf("expected overrun status, got %s", check.Status)
+	}
+	if !check.IsOverrun {
+		t.Error("expected overrun flag to be true")
+	}
+	if check.OverrunAmount != 100000 {
+		t.Errorf("expected overrun amount 100000, got %f", check.OverrunAmount)
+	}
+}
+
+func TestCheckBudgetOverrun_CountsDistinctBudgetLinesWithSameCostCode(t *testing.T) {
+	svc, repo := setupTestService()
+	projectID := seedActiveProject(repo)
+	firstWBSID := seedWBS(repo, projectID)
+	secondWBSID := seedWBS(repo, projectID)
+	costCodeID := seedCostCode(repo, projectID)
+	seedBudgetLine(repo, projectID, firstWBSID, costCodeID, 200000)
+	seedBudgetLine(repo, projectID, secondWBSID, costCodeID, 200000)
+
+	plan, _ := svc.CreatePlan(context.Background(), uuid.New(), CreatePlanInput{
+		ProjectID:  projectID.String(),
+		PlanName:   "Test Plan",
+		FiscalYear: 2026,
+	})
+
+	packageCodes := []string{"PKG-A", "PKG-B"}
+	for index, wbsID := range []uuid.UUID{firstWBSID, secondWBSID} {
+		_, err := svc.AddPackage(context.Background(), plan.ID, AddPackageInput{
+			PackageCode:         packageCodes[index],
+			Description:         "Package",
+			WbsID:               wbsID.String(),
+			CostCodeID:          costCodeID.String(),
+			EstimatedValue:      150000,
+			ProcurementRoute:    "simple_rfq",
+			RiskLevel:           "low",
+			PlannedRfqDate:      "2026-06-01",
+			PlannedPoDate:       "2026-07-01",
+			PlannedDeliveryDate: "2026-09-01",
+		})
+		if err != nil {
+			t.Fatalf("expected no package error, got %v", err)
+		}
+	}
+
+	check, err := svc.CheckBudgetOverrun(context.Background(), plan.ID)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if check == nil {
+		t.Fatal("expected budget check result, got nil")
+	}
+	if check.TotalEstimatedBudget != 400000 {
+		t.Errorf("expected total estimated 400000, got %f", check.TotalEstimatedBudget)
+	}
+	if check.AvailableBudget != 400000 {
+		t.Errorf("expected available budget 400000, got %f", check.AvailableBudget)
+	}
+	if check.IsOverrun {
+		t.Errorf("expected no overrun, got amount %f", check.OverrunAmount)
 	}
 }
 
@@ -589,8 +804,8 @@ func TestGetRoadmap_LongLeadItems(t *testing.T) {
 	if len(roadmap.LongLeadItems) != 1 {
 		t.Errorf("expected 1 long-lead item, got %d", len(roadmap.LongLeadItems))
 	}
-	if len(roadmap.LongLeadItems) > 0 && roadmap.LongLeadItems[0].PackageCode != "PKG-LONG" {
-		t.Errorf("expected PKG-LONG as long-lead, got %s", roadmap.LongLeadItems[0].PackageCode)
+	if len(roadmap.LongLeadItems) > 0 && roadmap.LongLeadItems[0].Description != "Long lead item - imported equipment" {
+		t.Errorf("expected long-lead package, got %s", roadmap.LongLeadItems[0].Description)
 	}
 }
 

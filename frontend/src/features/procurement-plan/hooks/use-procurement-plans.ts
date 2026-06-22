@@ -18,6 +18,7 @@ type RoadmapResponse = {
 };
 
 type BudgetCheckApiResponse = Partial<BudgetCheckResult> & {
+  totalEstimated?: number | undefined;
   status?: string | undefined;
 };
 
@@ -120,11 +121,16 @@ export function useBudgetCheck(planId: string) {
         `/procurement-plans/${planId}/budget-check`,
       );
       const data = response.data.data;
+      const totalEstimatedBudget = data.totalEstimatedBudget ?? data.totalEstimated ?? 0;
+      const availableBudget = data.availableBudget ?? 0;
+      const overrunAmount = data.overrunAmount ?? Math.max(totalEstimatedBudget - availableBudget, 0);
+
       return {
-        totalEstimatedBudget: data.totalEstimatedBudget ?? 0,
-        availableBudget: data.availableBudget ?? 0,
-        overrunAmount: data.overrunAmount ?? 0,
-        isOverrun: (data.overrunAmount ?? 0) > 0,
+        status: data.status === 'overrun' ? 'overrun' : 'within_budget',
+        totalEstimatedBudget,
+        availableBudget,
+        overrunAmount,
+        isOverrun: data.isOverrun ?? overrunAmount > 0,
       } satisfies BudgetCheckResult;
     },
     enabled: !!planId,
@@ -160,7 +166,6 @@ export function useAddPackage(planId: string) {
       const response = await apiClient.post<ApiResponse<ProcurementPackage>>(
         `/procurement-plans/${planId}/packages`,
         {
-          package_code: data.packageCode,
           description: data.packageName,
           wbs_id: data.wbsId,
           cost_code_id: data.costCodeId,
@@ -189,10 +194,12 @@ export function useUpdatePackage(planId: string, packageId: string) {
       const response = await apiClient.put<ApiResponse<ProcurementPackage>>(
         `/procurement-plans/${planId}/packages/${packageId}`,
         {
-          package_code: data.packageCode,
           description: data.packageName,
+          wbs_id: data.wbsId,
+          cost_code_id: data.costCodeId,
           estimated_value: data.estimatedBudget,
           procurement_route: data.procurementRoute,
+          rfq_level: data.rfqLevel,
           risk_level: data.riskLevel,
           planned_rfq_date: data.plannedRfqDate,
           planned_po_date: data.plannedPoDate,

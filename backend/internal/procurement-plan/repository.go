@@ -34,7 +34,9 @@ type Repository interface {
 	GetProjectByID(ctx context.Context, id uuid.UUID) (db.Project, error)
 	GetWBSByID(ctx context.Context, id uuid.UUID) (db.Wb, error)
 	GetCostCodeByID(ctx context.Context, id uuid.UUID) (db.CostCode, error)
+	GetActiveProjectBudgetTotal(ctx context.Context, projectID uuid.UUID) (float64, error)
 	GetBudgetLineByProjectWBSCostCode(ctx context.Context, projectID, wbsID, costCodeID uuid.UUID) (db.BudgetLine, error)
+	GetWBSAllocatedBudget(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error)
 }
 
 // repository implements Repository using sqlc queries.
@@ -177,10 +179,93 @@ func (r *repository) GetCostCodeByID(ctx context.Context, id uuid.UUID) (db.Cost
 	return r.queries.GetCostCodeByID(ctx, id)
 }
 
+func (r *repository) GetActiveProjectBudgetTotal(ctx context.Context, projectID uuid.UUID) (float64, error) {
+	if r.dbtx == nil {
+		return 0, errors.New("database connection not configured")
+	}
+
+	const query = `
+		SELECT COALESCE(total_amount, 0)
+		FROM project_budgets
+		WHERE project_id = $1
+		  AND status IN ('active', 'revised')
+		ORDER BY version DESC
+		LIMIT 1`
+
+	var total float64
+	if err := r.dbtx.QueryRow(ctx, query, projectID).Scan(&total); err != nil {
+		return 0, fmt.Errorf("get active project budget total: %w", err)
+	}
+
+	return total, nil
+}
+
 func (r *repository) GetBudgetLineByProjectWBSCostCode(ctx context.Context, projectID, wbsID, costCodeID uuid.UUID) (db.BudgetLine, error) {
 	return r.queries.GetBudgetLineByKeys(ctx, db.GetBudgetLineByKeysParams{
 		ProjectID:  projectID,
 		WbsID:      wbsID,
 		CostCodeID: costCodeID,
 	})
+}
+
+func (r *repository) GetWBSAllocatedBudget(ctx context.Context, projectID, wbsID uuid.UUID) (float64, error) {
+	if r.dbtx == nil {
+		return 0, errors.New("database connection not configured")
+	}
+
+	const query = `
+		WITH RECURSIVE descendants AS (
+			SELECT id
+			FROM wbs
+			WHERE project_id = $1 AND id = $2
+
+			UNION ALL
+
+			SELECT child.id
+			FROM wbs child
+			JOIN descendants parent ON child.parent_id = parent.id
+			WHERE child.project_id = $1
+		),
+		line_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(approved_budget), 0) AS allocated_budget
+			FROM budget_lines
+			WHERE project_id = $1
+			  AND wbs_id IN (SELECT id FROM descendants)
+			  AND is_unbudgeted IS NOT TRUE
+			GROUP BY wbs_id
+		),
+		boq_totals AS (
+			SELECT
+				wbs_id,
+				COUNT(*) AS line_count,
+				COALESCE(SUM(total_price), 0) AS boq_total
+			FROM boq_lines
+			WHERE project_id = $1
+			  AND wbs_id IN (SELECT id FROM descendants)
+			  AND status = 'active'
+			GROUP BY wbs_id
+		),
+		source_totals AS (
+			SELECT
+				descendants.id AS wbs_id,
+				CASE
+					WHEN boq_totals.line_count > 0 THEN boq_totals.boq_total
+					ELSE COALESCE(line_totals.allocated_budget, 0)
+				END AS allocated_budget
+			FROM descendants
+			LEFT JOIN line_totals ON line_totals.wbs_id = descendants.id
+			LEFT JOIN boq_totals ON boq_totals.wbs_id = descendants.id
+		)
+		SELECT COALESCE(SUM(allocated_budget), 0)
+		FROM source_totals`
+
+	var allocatedBudget float64
+	if err := r.dbtx.QueryRow(ctx, query, projectID, wbsID).Scan(&allocatedBudget); err != nil {
+		return 0, fmt.Errorf("get WBS allocated budget: %w", err)
+	}
+
+	return allocatedBudget, nil
 }

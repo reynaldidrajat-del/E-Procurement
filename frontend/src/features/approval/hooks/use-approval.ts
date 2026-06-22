@@ -17,6 +17,8 @@ const APPROVAL_MATRIX_KEY = 'approval-matrix';
 const PENDING_APPROVALS_KEY = 'pending-approvals';
 const APPROVAL_HISTORY_KEY = 'approval-history';
 const DELEGATES_KEY = 'delegates';
+const PROJECTS_KEY = 'projects';
+const PROJECT_BUDGET_OVERVIEW_KEY = 'project-budget-overview';
 
 // --- Approval Matrix ---
 
@@ -75,6 +77,8 @@ export function useSubmitForApproval() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [PENDING_APPROVALS_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECTS_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECT_BUDGET_OVERVIEW_KEY] });
     },
   });
 }
@@ -111,6 +115,8 @@ export function useApprove(requestId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [PENDING_APPROVALS_KEY] });
       void queryClient.invalidateQueries({ queryKey: [APPROVAL_HISTORY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECTS_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECT_BUDGET_OVERVIEW_KEY] });
     },
   });
 }
@@ -129,6 +135,8 @@ export function useReject(requestId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [PENDING_APPROVALS_KEY] });
       void queryClient.invalidateQueries({ queryKey: [APPROVAL_HISTORY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECTS_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECT_BUDGET_OVERVIEW_KEY] });
     },
   });
 }
@@ -147,6 +155,8 @@ export function useRevise(requestId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [PENDING_APPROVALS_KEY] });
       void queryClient.invalidateQueries({ queryKey: [APPROVAL_HISTORY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECTS_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECT_BUDGET_OVERVIEW_KEY] });
     },
   });
 }

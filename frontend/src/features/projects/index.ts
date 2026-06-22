@@ -19,7 +19,6 @@ export { BudgetIncreaseRequestForm } from './components/budget-increase-request-
 export { BudgetIncreaseRequestList } from './components/budget-increase-request-list';
 export { BudgetTimelineChart } from './components/budget-timeline-chart';
 export { BudgetVersionHistory } from './components/budget-version-history';
-export { WBSBudgetTransferPanel } from './components/wbs-budget-transfer-panel';
 export { PRBOQSelector } from './components/pr-boq-selector';
 export type { PRBOQSelection } from './components/pr-boq-selector';
 export { useProjects, useProject, useProjectBudgetOverview, useCreateProject, useUpdateProject } from './hooks/use-projects';
@@ -27,7 +26,7 @@ export { useWBSTree, useCreateWBS } from './hooks/use-wbs';
 export { useCostCodes, useCreateCostCode } from './hooks/use-cost-codes';
 export { useBudgetSummary, useUploadBudget, useLockBudget, useRequestBudgetRevision } from './hooks/use-budgets';
 export { useProjectBudget, useCreateProjectBudget, useActivateProjectBudget } from './hooks/use-project-budget';
-export { useWBSAllocations, useUpdateWBSAllocation } from './hooks/use-wbs-allocations';
+export { useWBSAllocations } from './hooks/use-wbs-allocations';
 export { useBOQLines, useCreateBOQLine, useUpdateBOQLine, useDeleteBOQLine, useBulkImportBOQ, useBOQAvailableForPR } from './hooks/use-boq-lines';
 export { useBudgetVersions, useBudgetTimeline, useBudgetIncreaseRequests, useRequestBudgetIncrease, useApproveIncrease, useRejectIncrease } from './hooks/use-budget-versions';
 export type {

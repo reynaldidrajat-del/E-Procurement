@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rs/zerolog/log"
 
@@ -18,6 +21,12 @@ import (
 const (
 	// LongLeadThresholdDays is the default threshold for long-lead items (12 weeks = 84 days).
 	LongLeadThresholdDays = 84
+	maxPackageCodeLength  = 50
+)
+
+var (
+	packageCodeWhitespace        = regexp.MustCompile(`\s+`)
+	packageCodeInvalidCharacters = regexp.MustCompile(`[^A-Z0-9._-]+`)
 )
 
 // Errors
@@ -34,6 +43,7 @@ var (
 	ErrBudgetOverrun         = errors.New("total package values exceed available budget")
 	ErrPlanNotDraft          = errors.New("plan must be in draft status")
 	ErrNoPackages            = errors.New("plan must have at least one package")
+	ErrWBSBudgetNotFound     = errors.New("WBS budget not found")
 )
 
 // --- Input Types ---
@@ -45,11 +55,11 @@ type CreatePlanInput struct {
 }
 
 type AddPackageInput struct {
-	PackageCode         string  `json:"package_code" validate:"required,max=50"`
+	PackageCode         string  `json:"package_code,omitempty" validate:"omitempty,max=50"`
 	Description         string  `json:"description" validate:"required,max=200"`
 	WbsID               string  `json:"wbs_id" validate:"required,uuid"`
 	CostCodeID          string  `json:"cost_code_id" validate:"required,uuid"`
-	EstimatedValue      float64 `json:"estimated_value" validate:"required,gt=0,lte=999999999999.99"`
+	EstimatedValue      float64 `json:"estimated_value,omitempty" validate:"omitempty,gt=0,lte=999999999999.99"`
 	ProcurementRoute    string  `json:"procurement_route" validate:"required,procurement_route"`
 	RfqLevel            int32   `json:"rfq_level" validate:"min=0,max=5"`
 	RiskLevel           string  `json:"risk_level" validate:"required,risk_level"`
@@ -60,8 +70,11 @@ type AddPackageInput struct {
 
 type UpdatePackageInput struct {
 	Description         *string  `json:"description,omitempty" validate:"omitempty,max=200"`
+	WbsID               *string  `json:"wbs_id,omitempty" validate:"omitempty,uuid"`
+	CostCodeID          *string  `json:"cost_code_id,omitempty" validate:"omitempty,uuid"`
 	EstimatedValue      *float64 `json:"estimated_value,omitempty" validate:"omitempty,gt=0,lte=999999999999.99"`
 	ProcurementRoute    *string  `json:"procurement_route,omitempty" validate:"omitempty,procurement_route"`
+	RfqLevel            *int32   `json:"rfq_level,omitempty" validate:"omitempty,min=0,max=5"`
 	RiskLevel           *string  `json:"risk_level,omitempty" validate:"omitempty,risk_level"`
 	PlannedRfqDate      *string  `json:"planned_rfq_date,omitempty"`
 	PlannedPoDate       *string  `json:"planned_po_date,omitempty"`
@@ -123,10 +136,12 @@ type RoadmapResponse struct {
 	Packages      []PackageResponse `json:"packages"`
 }
 
-type BudgetWarning struct {
-	TotalEstimated  float64 `json:"total_estimated"`
-	AvailableBudget float64 `json:"available_budget"`
-	OverrunAmount   float64 `json:"overrun_amount"`
+type BudgetCheckResult struct {
+	Status               string  `json:"status"`
+	TotalEstimatedBudget float64 `json:"total_estimated_budget"`
+	AvailableBudget      float64 `json:"available_budget"`
+	OverrunAmount        float64 `json:"overrun_amount"`
+	IsOverrun            bool    `json:"is_overrun"`
 }
 
 type ListPlansResult struct {
@@ -148,7 +163,7 @@ type Service interface {
 	UpdatePackage(ctx context.Context, planID, packageID uuid.UUID, input UpdatePackageInput) (*PackageResponse, error)
 	ApprovePlan(ctx context.Context, planID uuid.UUID, approverID uuid.UUID) (*PlanResponse, error)
 	GetRoadmap(ctx context.Context, planID uuid.UUID) (*RoadmapResponse, error)
-	CheckBudgetOverrun(ctx context.Context, planID uuid.UUID) (*BudgetWarning, error)
+	CheckBudgetOverrun(ctx context.Context, planID uuid.UUID) (*BudgetCheckResult, error)
 }
 
 // --- Service Implementation ---
@@ -289,36 +304,9 @@ func (s *service) AddPackage(ctx context.Context, planID uuid.UUID, input AddPac
 		return nil, ErrPlanNotDraft
 	}
 
-	// Parse and validate WBS
-	wbsID, err := uuid.Parse(input.WbsID)
+	packageContext, err := s.resolvePackageBudgetContext(ctx, plan.ProjectID, input.WbsID, input.CostCodeID)
 	if err != nil {
-		return nil, ErrWBSNotFound
-	}
-	wbs, err := s.repo.GetWBSByID(ctx, wbsID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrWBSNotFound
-		}
-		return nil, fmt.Errorf("getting WBS: %w", err)
-	}
-	if wbs.ProjectID != plan.ProjectID {
-		return nil, ErrWBSNotFound
-	}
-
-	// Parse and validate cost code
-	costCodeID, err := uuid.Parse(input.CostCodeID)
-	if err != nil {
-		return nil, ErrCostCodeNotFound
-	}
-	costCode, err := s.repo.GetCostCodeByID(ctx, costCodeID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrCostCodeNotFound
-		}
-		return nil, fmt.Errorf("getting cost code: %w", err)
-	}
-	if costCode.ProjectID != plan.ProjectID {
-		return nil, ErrCostCodeNotFound
+		return nil, err
 	}
 
 	// Parse and validate dates with ordering: RFQ < PO < Delivery
@@ -339,35 +327,38 @@ func (s *service) AddPackage(ctx context.Context, planID uuid.UUID, input AddPac
 		return nil, ErrInvalidDateOrder
 	}
 
-	// Look up budget line for this project/WBS/cost code combination
-	budgetLine, err := s.repo.GetBudgetLineByProjectWBSCostCode(ctx, plan.ProjectID, wbsID, costCodeID)
-	var budgetLineID pgtype.UUID
-	if err == nil {
-		budgetLineID = pgtype.UUID{Bytes: budgetLine.ID, Valid: true}
+	for attempt := 0; attempt < 3; attempt++ {
+		existingPackages, err := s.repo.ListProcurementPackagesByPlan(ctx, planID)
+		if err != nil {
+			return nil, fmt.Errorf("listing packages for code generation: %w", err)
+		}
+		packageCode := nextPackageCode(packageContext.WBS.Code, packageContext.CostCode.Code, existingPackages)
+
+		pkg, err := s.repo.CreateProcurementPackage(ctx, db.CreateProcurementPackageParams{
+			PlanID:              planID,
+			PackageCode:         packageCode,
+			Description:         input.Description,
+			WbsID:               pgtype.UUID{Bytes: packageContext.WBS.ID, Valid: true},
+			CostCodeID:          pgtype.UUID{Bytes: packageContext.CostCode.ID, Valid: true},
+			BudgetLineID:        packageContext.BudgetLineID,
+			EstimatedValue:      float64ToNumeric(packageContext.EstimatedValue),
+			ProcurementRoute:    input.ProcurementRoute,
+			RiskLevel:           input.RiskLevel,
+			PlannedRfqDate:      pgtype.Date{Time: rfqDate, Valid: true},
+			PlannedPoDate:       pgtype.Date{Time: poDate, Valid: true},
+			PlannedDeliveryDate: pgtype.Date{Time: deliveryDate, Valid: true},
+			Status:              "planned",
+		})
+		if err == nil {
+			log.Info().Str("package_id", pkg.ID.String()).Str("plan_id", planID.String()).Msg("procurement package added")
+			return toPackageResponse(pkg), nil
+		}
+		if !isUniqueViolation(err) {
+			return nil, fmt.Errorf("creating package: %w", err)
+		}
 	}
 
-	// Create the package
-	pkg, err := s.repo.CreateProcurementPackage(ctx, db.CreateProcurementPackageParams{
-		PlanID:              planID,
-		PackageCode:         input.PackageCode,
-		Description:         input.Description,
-		WbsID:               pgtype.UUID{Bytes: wbsID, Valid: true},
-		CostCodeID:          pgtype.UUID{Bytes: costCodeID, Valid: true},
-		BudgetLineID:        budgetLineID,
-		EstimatedValue:      float64ToNumeric(input.EstimatedValue),
-		ProcurementRoute:    input.ProcurementRoute,
-		RiskLevel:           input.RiskLevel,
-		PlannedRfqDate:      pgtype.Date{Time: rfqDate, Valid: true},
-		PlannedPoDate:       pgtype.Date{Time: poDate, Valid: true},
-		PlannedDeliveryDate: pgtype.Date{Time: deliveryDate, Valid: true},
-		Status:              "planned",
-	})
-	if err != nil {
-		return nil, fmt.Errorf("creating package: %w", err)
-	}
-
-	log.Info().Str("package_id", pkg.ID.String()).Str("plan_id", planID.String()).Msg("procurement package added")
-	return toPackageResponse(pkg), nil
+	return nil, errors.New("creating package: generated package code collision")
 }
 
 // UpdatePackage updates a package. If plan is baselined, rejects changes to read-only fields.
@@ -394,8 +385,9 @@ func (s *service) UpdatePackage(ctx context.Context, planID, packageID uuid.UUID
 	// If plan is approved/locked, baselined fields are read-only (Req 5.4, 5.5)
 	isBaselined := plan.Status == "approved" || plan.Status == "locked"
 	if isBaselined {
-		if input.Description != nil || input.EstimatedValue != nil ||
-			input.ProcurementRoute != nil || input.RiskLevel != nil ||
+		if input.Description != nil || input.WbsID != nil || input.CostCodeID != nil ||
+			input.EstimatedValue != nil ||
+			input.ProcurementRoute != nil || input.RfqLevel != nil || input.RiskLevel != nil ||
 			input.PlannedRfqDate != nil || input.PlannedPoDate != nil ||
 			input.PlannedDeliveryDate != nil {
 			return nil, ErrBaselineFieldReadOnly
@@ -406,10 +398,6 @@ func (s *service) UpdatePackage(ctx context.Context, planID, packageID uuid.UUID
 	desc := pkg.Description
 	if input.Description != nil {
 		desc = *input.Description
-	}
-	estVal := pkg.EstimatedValue
-	if input.EstimatedValue != nil {
-		estVal = float64ToNumeric(*input.EstimatedValue)
 	}
 	route := pkg.ProcurementRoute
 	if input.ProcurementRoute != nil {
@@ -452,13 +440,27 @@ func (s *service) UpdatePackage(ctx context.Context, planID, packageID uuid.UUID
 		}
 	}
 
+	wbsIDValue := pgUUIDString(pkg.WbsID)
+	if input.WbsID != nil {
+		wbsIDValue = *input.WbsID
+	}
+	costCodeIDValue := pgUUIDString(pkg.CostCodeID)
+	if input.CostCodeID != nil {
+		costCodeIDValue = *input.CostCodeID
+	}
+
+	packageContext, err := s.resolvePackageBudgetContext(ctx, plan.ProjectID, wbsIDValue, costCodeIDValue)
+	if err != nil {
+		return nil, err
+	}
+
 	updated, err := s.repo.UpdateProcurementPackage(ctx, db.UpdateProcurementPackageParams{
 		ID:                  packageID,
 		Description:         desc,
-		WbsID:               pkg.WbsID,
-		CostCodeID:          pkg.CostCodeID,
-		BudgetLineID:        pkg.BudgetLineID,
-		EstimatedValue:      estVal,
+		WbsID:               pgtype.UUID{Bytes: packageContext.WBS.ID, Valid: true},
+		CostCodeID:          pgtype.UUID{Bytes: packageContext.CostCode.ID, Valid: true},
+		BudgetLineID:        packageContext.BudgetLineID,
+		EstimatedValue:      float64ToNumeric(packageContext.EstimatedValue),
 		ProcurementRoute:    route,
 		RiskLevel:           risk,
 		PlannedRfqDate:      rfqDate,
@@ -497,12 +499,12 @@ func (s *service) ApprovePlan(ctx context.Context, planID uuid.UUID, approverID 
 	}
 
 	// Check budget overrun before approval (Req 5.7)
-	warning, err := s.CheckBudgetOverrun(ctx, planID)
+	check, err := s.CheckBudgetOverrun(ctx, planID)
 	if err != nil {
 		return nil, fmt.Errorf("checking budget: %w", err)
 	}
-	if warning != nil && warning.OverrunAmount > 0 {
-		return nil, fmt.Errorf("%w: overrun of %.2f", ErrBudgetOverrun, warning.OverrunAmount)
+	if check.IsOverrun {
+		return nil, fmt.Errorf("%w: overrun of %.2f", ErrBudgetOverrun, check.OverrunAmount)
 	}
 
 	// Approve and lock
@@ -571,7 +573,7 @@ func (s *service) GetRoadmap(ctx context.Context, planID uuid.UUID) (*RoadmapRes
 }
 
 // CheckBudgetOverrun checks if total packages exceed available budget (Req 5.7).
-func (s *service) CheckBudgetOverrun(ctx context.Context, planID uuid.UUID) (*BudgetWarning, error) {
+func (s *service) CheckBudgetOverrun(ctx context.Context, planID uuid.UUID) (*BudgetCheckResult, error) {
 	plan, err := s.repo.GetProcurementPlanByID(ctx, planID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -585,10 +587,6 @@ func (s *service) CheckBudgetOverrun(ctx context.Context, planID uuid.UUID) (*Bu
 		return nil, fmt.Errorf("listing packages: %w", err)
 	}
 
-	if len(packages) == 0 {
-		return nil, nil
-	}
-
 	// Sum estimated values
 	totalSum, err := s.repo.SumPackageEstimatedValueByPlan(ctx, planID)
 	if err != nil {
@@ -596,42 +594,191 @@ func (s *service) CheckBudgetOverrun(ctx context.Context, planID uuid.UUID) (*Bu
 	}
 	totalEstimated := numericToFloat64(totalSum)
 
-	// Get available budget from the first package's budget line
-	// (all packages in a plan share the same project)
-	// Check budget using the budget validator for each unique cost code
-	var totalAvailable float64
-	seen := make(map[uuid.UUID]bool)
+	totalAvailable, err := s.getAvailableBudgetForPlan(ctx, plan.ProjectID, packages)
+	if err != nil {
+		return nil, fmt.Errorf("getting available project budget: %w", err)
+	}
+
+	result := &BudgetCheckResult{
+		Status:               "within_budget",
+		TotalEstimatedBudget: totalEstimated,
+		AvailableBudget:      totalAvailable,
+	}
+
+	if totalEstimated > totalAvailable {
+		result.Status = "overrun"
+		result.OverrunAmount = totalEstimated - totalAvailable
+		result.IsOverrun = true
+	}
+
+	return result, nil
+}
+
+func (s *service) getAvailableBudgetForPlan(ctx context.Context, projectID uuid.UUID, packages []db.ProcurementPackage) (float64, error) {
+	total, err := s.repo.GetActiveProjectBudgetTotal(ctx, projectID)
+	if err == nil {
+		return total, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, err
+	}
+
+	return s.getBudgetLineAvailableBudget(ctx, projectID, packages), nil
+}
+
+func (s *service) getBudgetLineAvailableBudget(ctx context.Context, projectID uuid.UUID, packages []db.ProcurementPackage) float64 {
+	totalAvailable := 0.0
+	seenBudgetLines := make(map[uuid.UUID]bool)
 
 	for _, pkg := range packages {
 		if !pkg.CostCodeID.Valid || !pkg.WbsID.Valid {
 			continue
 		}
-		key := pkg.CostCodeID.Bytes
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
 
 		budgetLine, err := s.repo.GetBudgetLineByProjectWBSCostCode(
-			ctx, plan.ProjectID, pkg.WbsID.Bytes, pkg.CostCodeID.Bytes,
+			ctx, projectID, pkg.WbsID.Bytes, pkg.CostCodeID.Bytes,
 		)
 		if err != nil {
-			continue // No budget line for this combination
+			continue
 		}
+		if seenBudgetLines[budgetLine.ID] {
+			continue
+		}
+		seenBudgetLines[budgetLine.ID] = true
+
 		approved := numericToFloat64(budgetLine.ApprovedBudget)
 		committed := numericToFloat64(budgetLine.CommittedCost)
-		totalAvailable += (approved - committed)
+		totalAvailable += approved - committed
 	}
 
-	if totalEstimated > totalAvailable {
-		return &BudgetWarning{
-			TotalEstimated:  totalEstimated,
-			AvailableBudget: totalAvailable,
-			OverrunAmount:   totalEstimated - totalAvailable,
-		}, nil
+	return totalAvailable
+}
+
+type packageBudgetContext struct {
+	WBS            db.Wb
+	CostCode       db.CostCode
+	BudgetLineID   pgtype.UUID
+	EstimatedValue float64
+}
+
+func (s *service) resolvePackageBudgetContext(ctx context.Context, projectID uuid.UUID, wbsIDValue, costCodeIDValue string) (*packageBudgetContext, error) {
+	wbsID, err := uuid.Parse(strings.TrimSpace(wbsIDValue))
+	if err != nil {
+		return nil, ErrWBSNotFound
+	}
+	wbs, err := s.repo.GetWBSByID(ctx, wbsID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrWBSNotFound
+		}
+		return nil, fmt.Errorf("getting WBS: %w", err)
+	}
+	if wbs.ProjectID != projectID {
+		return nil, ErrWBSNotFound
 	}
 
-	return nil, nil
+	costCodeID, err := uuid.Parse(strings.TrimSpace(costCodeIDValue))
+	if err != nil {
+		return nil, ErrCostCodeNotFound
+	}
+	costCode, err := s.repo.GetCostCodeByID(ctx, costCodeID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrCostCodeNotFound
+		}
+		return nil, fmt.Errorf("getting cost code: %w", err)
+	}
+	if costCode.ProjectID != projectID {
+		return nil, ErrCostCodeNotFound
+	}
+
+	estimatedValue, err := s.repo.GetWBSAllocatedBudget(ctx, projectID, wbsID)
+	if err != nil {
+		return nil, fmt.Errorf("getting WBS allocated budget: %w", err)
+	}
+	if estimatedValue <= 0 {
+		return nil, ErrWBSBudgetNotFound
+	}
+
+	context := &packageBudgetContext{
+		WBS:            wbs,
+		CostCode:       costCode,
+		EstimatedValue: estimatedValue,
+	}
+
+	budgetLine, err := s.repo.GetBudgetLineByProjectWBSCostCode(ctx, projectID, wbsID, costCodeID)
+	if err == nil {
+		context.BudgetLineID = pgtype.UUID{Bytes: budgetLine.ID, Valid: true}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("getting budget line: %w", err)
+	}
+
+	return context, nil
+}
+
+func nextPackageCode(wbsCode, costCode string, packages []db.ProcurementPackage) string {
+	prefix := packageCodePrefix(wbsCode, costCode)
+	usedCodes := make(map[string]struct{}, len(packages))
+	for _, pkg := range packages {
+		usedCodes[pkg.PackageCode] = struct{}{}
+	}
+
+	for sequence := 1; sequence <= 9999; sequence++ {
+		candidate := packageCodeWithSequence(prefix, sequence)
+		if _, exists := usedCodes[candidate]; !exists {
+			return candidate
+		}
+	}
+
+	return packageCodeWithSequence(prefix, len(packages)+1)
+}
+
+func packageCodePrefix(wbsCode, costCode string) string {
+	segments := []string{"PKG"}
+	if segment := packageCodeSegment(wbsCode); segment != "" {
+		segments = append(segments, segment)
+	}
+	if segment := packageCodeSegment(costCode); segment != "" {
+		segments = append(segments, segment)
+	}
+	return strings.Join(segments, "-")
+}
+
+func packageCodeSegment(value string) string {
+	segment := strings.ToUpper(strings.TrimSpace(value))
+	segment = packageCodeWhitespace.ReplaceAllString(segment, "-")
+	segment = packageCodeInvalidCharacters.ReplaceAllString(segment, "")
+	return strings.Trim(segment, "-._")
+}
+
+func packageCodeWithSequence(prefix string, sequence int) string {
+	suffix := fmt.Sprintf("-%03d", sequence)
+	if len(prefix)+len(suffix) <= maxPackageCodeLength {
+		return prefix + suffix
+	}
+
+	maxPrefixLength := maxPackageCodeLength - len(suffix)
+	if maxPrefixLength < len("PKG") {
+		return "PKG" + suffix
+	}
+
+	truncatedPrefix := strings.Trim(prefix[:maxPrefixLength], "-._")
+	if truncatedPrefix == "" {
+		truncatedPrefix = "PKG"
+	}
+	return truncatedPrefix + suffix
+}
+
+func pgUUIDString(value pgtype.UUID) string {
+	if !value.Valid {
+		return ""
+	}
+	return uuid.UUID(value.Bytes).String()
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // --- Conversion Helpers ---
@@ -677,7 +824,6 @@ func (s *service) toEnrichedPlanResponse(ctx context.Context, p db.ProcurementPl
 
 	resp.PackageCount = len(packages)
 
-	seenBudgetLines := make(map[uuid.UUID]bool)
 	for _, pkg := range packages {
 		resp.TotalEstimatedBudget += numericToFloat64(pkg.EstimatedValue)
 
@@ -697,24 +843,11 @@ func (s *service) toEnrichedPlanResponse(ctx context.Context, p db.ProcurementPl
 			}
 		}
 
-		if pkg.BudgetLineID.Valid {
-			id := uuid.UUID(pkg.BudgetLineID.Bytes)
-			if seenBudgetLines[id] {
-				continue
-			}
-			seenBudgetLines[id] = true
-		}
+	}
 
-		if pkg.WbsID.Valid && pkg.CostCodeID.Valid {
-			budgetLine, err := s.repo.GetBudgetLineByProjectWBSCostCode(
-				ctx, p.ProjectID, pkg.WbsID.Bytes, pkg.CostCodeID.Bytes,
-			)
-			if err != nil {
-				continue
-			}
-
-			resp.AvailableBudget += numericToFloat64(budgetLine.ApprovedBudget) - numericToFloat64(budgetLine.CommittedCost)
-		}
+	availableBudget, err := s.getAvailableBudgetForPlan(ctx, p.ProjectID, packages)
+	if err == nil {
+		resp.AvailableBudget = availableBudget
 	}
 
 	return resp

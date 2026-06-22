@@ -44,6 +44,7 @@ export const matrixStepSchema = z.object({
 
 export const configureMatrixSchema = z.object({
   objectType: z.enum([
+    'project',
     'purchase_request',
     'rfq',
     'award',
@@ -69,6 +70,7 @@ export type ConfigureMatrixFormValues = z.infer<typeof configureMatrixSchema>;
 
 export const submitApprovalSchema = z.object({
   objectType: z.enum([
+    'project',
     'purchase_request',
     'rfq',
     'award',

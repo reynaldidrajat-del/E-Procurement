@@ -1,9 +1,8 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button, Input, Select } from '@/components/ui';
+import { Button, Input } from '@/components/ui';
 import { editProjectSchema, type EditProjectFormValues } from '../schemas/project-schema';
 import { useUpdateProject } from '../hooks/use-projects';
-import { useProjectBudget } from '../hooks/use-project-budget';
 import type { Project } from '../types';
 
 interface EditProjectFormProps {
@@ -14,12 +13,10 @@ interface EditProjectFormProps {
 
 export function EditProjectForm({ project, onSuccess, onCancel }: EditProjectFormProps) {
   const updateProject = useUpdateProject(project.id);
-  const { data: projectBudget, isLoading: isBudgetLoading } = useProjectBudget(project.id);
 
   const {
     register,
     handleSubmit,
-    setError,
     formState: { errors },
   } = useForm<EditProjectFormValues>({
     resolver: zodResolver(editProjectSchema),
@@ -28,30 +25,16 @@ export function EditProjectForm({ project, onSuccess, onCancel }: EditProjectFor
       location: project.location ?? '',
       startDate: project.startDate ?? '',
       endDate: project.endDate ?? '',
-      status: project.status,
     },
   });
 
-  const budgetReadyForActivation =
-    projectBudget?.status === 'active' || projectBudget?.status === 'revised';
-  const canSelectActive = project.status === 'active' || isBudgetLoading || budgetReadyForActivation;
-
   const onSubmit = (data: EditProjectFormValues) => {
-    if (data.status === 'active' && project.status !== 'active' && !budgetReadyForActivation) {
-      setError('status', {
-        type: 'manual',
-        message: 'Create and activate project budget before setting project Active.',
-      });
-      return;
-    }
-
     updateProject.mutate(
       {
         name: data.name,
         location: data.location || undefined,
         startDate: data.startDate || undefined,
         endDate: data.endDate || undefined,
-        status: data.status,
       },
       { onSuccess },
     );
@@ -99,28 +82,6 @@ export function EditProjectForm({ project, onSuccess, onCancel }: EditProjectFor
           {...register('endDate')}
         />
       </div>
-
-      <Select
-        label="Status"
-        options={[
-          { value: 'draft', label: 'Draft' },
-          {
-            value: 'active',
-            label: canSelectActive ? 'Active' : 'Active - activate budget first',
-            disabled: !canSelectActive,
-          },
-          { value: 'on_hold', label: 'On Hold' },
-          { value: 'completed', label: 'Completed' },
-          { value: 'cancelled', label: 'Cancelled' },
-        ]}
-        error={errors.status?.message}
-        helperText={
-          project.status !== 'active' && !budgetReadyForActivation
-            ? 'Active status requires an active or revised project budget.'
-            : undefined
-        }
-        {...register('status')}
-      />
 
       <div className="flex justify-end gap-3 pt-4">
         <Button type="button" variant="outline" onClick={onCancel}>

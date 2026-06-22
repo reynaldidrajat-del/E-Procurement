@@ -12,6 +12,10 @@ interface ProjectListProps {
 
 const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'default'> = {
   draft: 'default',
+  submitted: 'info',
+  in_review: 'warning',
+  need_revision: 'warning',
+  rejected: 'danger',
   active: 'success',
   on_hold: 'warning',
   completed: 'info',
@@ -20,6 +24,10 @@ const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'info' | 
 
 const statusLabel: Record<string, string> = {
   draft: 'Draft',
+  submitted: 'Submitted',
+  in_review: 'In Review',
+  need_revision: 'Need Revision',
+  rejected: 'Rejected',
   active: 'Active',
   on_hold: 'On Hold',
   completed: 'Completed',

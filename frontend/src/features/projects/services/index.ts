@@ -4,19 +4,13 @@ export {
   activateProjectBudget,
   listBudgetVersions,
   getBudgetTimeline,
-  updateWBSAllocation,
   listWBSAllocations,
-  createWBSBudgetTransfer,
-  listWBSBudgetTransfers,
 } from './project-budget-api';
 
 export type {
   CreateProjectBudgetRequest,
-  UpdateWBSAllocationRequest,
   BudgetTimelineEntry,
   BudgetTimelineResponse,
-  WBSBudgetTransfer,
-  CreateWBSBudgetTransferRequest,
 } from './project-budget-api';
 
 export {

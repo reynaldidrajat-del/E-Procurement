@@ -6,6 +6,7 @@ import type {
   ProjectBudgetPortfolioOverview,
   CreateProjectRequest,
   UpdateProjectRequest,
+  ProjectApprovalSubmission,
 } from '../types';
 
 const PROJECTS_QUERY_KEY = 'projects';
@@ -80,12 +81,30 @@ export function useUpdateProject(id: string) {
         location: data.location ?? '',
         start_date: data.startDate ?? '',
         end_date: data.endDate ?? '',
-        status: data.status,
       });
       return response.data.data;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [PROJECTS_QUERY_KEY] });
+    },
+  });
+}
+
+export function useSubmitProject(id: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      const response = await apiClient.post<ApiResponse<ProjectApprovalSubmission>>(
+        `/projects/${id}/submit`,
+      );
+      return response.data.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [PROJECTS_QUERY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECTS_QUERY_KEY, id] });
+      void queryClient.invalidateQueries({ queryKey: [PROJECT_BUDGET_OVERVIEW_QUERY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: ['pending-approvals'] });
     },
   });
 }

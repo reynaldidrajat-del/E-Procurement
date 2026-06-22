@@ -687,6 +687,40 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 	return i, err
 }
 
+const updateProjectStatus = `-- name: UpdateProjectStatus :one
+UPDATE projects SET
+    status = $2,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING id, project_code, name, location, start_date, end_date, status, created_by, created_at, updated_at, total_budget, contingency_percentage, currency
+`
+
+type UpdateProjectStatusParams struct {
+	ID     uuid.UUID `json:"id"`
+	Status string    `json:"status"`
+}
+
+func (q *Queries) UpdateProjectStatus(ctx context.Context, arg UpdateProjectStatusParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProjectStatus, arg.ID, arg.Status)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectCode,
+		&i.Name,
+		&i.Location,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TotalBudget,
+		&i.ContingencyPercentage,
+		&i.Currency,
+	)
+	return i, err
+}
+
 const updateWBS = `-- name: UpdateWBS :one
 UPDATE wbs SET name = $2 WHERE id = $1 RETURNING id, project_id, parent_id, code, name, level, created_at
 `

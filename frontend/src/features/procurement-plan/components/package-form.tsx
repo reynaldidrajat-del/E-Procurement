@@ -1,4 +1,5 @@
-import { useForm } from 'react-hook-form';
+import { useEffect, useMemo, useRef } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button, Input, Select } from '@/components/ui';
 import {
@@ -10,7 +11,10 @@ import {
 import { useAddPackage, useProcurementPlan, useUpdatePackage } from '../hooks/use-procurement-plans';
 import { useWBSTree } from '@/features/projects/hooks/use-wbs';
 import { useCostCodes } from '@/features/projects/hooks/use-cost-codes';
-import type { ProcurementPackage } from '../types';
+import { useProject } from '@/features/projects/hooks/use-projects';
+import { useWBSAllocations } from '@/features/projects/hooks/use-wbs-allocations';
+import type { WBSNode } from '@/features/projects/types';
+import type { ProcurementPackage, ProcurementRoute, RiskLevel } from '../types';
 
 interface PackageFormProps {
   planId: string;
@@ -29,6 +33,76 @@ const rfqLevelOptions = [
   { value: '5', label: 'L5 - Close-out' },
 ];
 
+const DAY_IN_MS = 86_400_000;
+
+function flattenWBSNodes(nodes: WBSNode[]): WBSNode[] {
+  return nodes.flatMap((node) => [
+    node,
+    ...flattenWBSNodes(node.children ?? []),
+  ]);
+}
+
+function inferRiskLevel(estimatedBudget: number): RiskLevel {
+  if (estimatedBudget > 1_000_000_000) return 'high';
+  if (estimatedBudget > 100_000_000) return 'medium';
+  return 'low';
+}
+
+function inferProcurementRoute(estimatedBudget: number, riskLevel: RiskLevel): ProcurementRoute {
+  if (estimatedBudget > 1_000_000_000 || riskLevel === 'high' || riskLevel === 'restricted') {
+    return 'formal_tender';
+  }
+  if (estimatedBudget > 100_000_000 || riskLevel === 'medium') {
+    return 'competitive_rfq';
+  }
+  return 'simple_rfq';
+}
+
+function clampRFQLevel(level: number | undefined): number {
+  if (level === undefined || Number.isNaN(level)) return 0;
+  return Math.min(Math.max(Math.trunc(level), 0), 5);
+}
+
+function toDateInputValue(value: string | undefined): string {
+  return value ? value.slice(0, 10) : '';
+}
+
+function addDays(dateValue: string, days: number): string {
+  const date = new Date(`${dateValue}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return '';
+
+  date.setTime(date.getTime() + days * DAY_IN_MS);
+  return date.toISOString().slice(0, 10);
+}
+
+function getDefaultPlanDates(startDate: string | undefined, endDate: string | undefined) {
+  const plannedRfqDate = toDateInputValue(startDate);
+  let plannedPoDate = plannedRfqDate ? addDays(plannedRfqDate, 30) : '';
+  let plannedDeliveryDate = toDateInputValue(endDate);
+
+  if (plannedRfqDate && plannedDeliveryDate && plannedPoDate >= plannedDeliveryDate) {
+    plannedPoDate = addDays(plannedRfqDate, 1);
+  }
+  if (plannedPoDate && plannedDeliveryDate && plannedPoDate >= plannedDeliveryDate) {
+    plannedDeliveryDate = addDays(plannedPoDate, 1);
+  }
+
+  return {
+    plannedRfqDate,
+    plannedPoDate,
+    plannedDeliveryDate,
+  };
+}
+
+function formatCurrency(value: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
 export function PackageForm({
   planId,
   existingPackage,
@@ -39,19 +113,24 @@ export function PackageForm({
   const addPackage = useAddPackage(planId);
   const updatePackage = useUpdatePackage(planId, existingPackage?.id ?? '');
   const { data: plan } = useProcurementPlan(planId);
+  const { data: project } = useProject(plan?.projectId ?? '');
   const { data: wbsTree } = useWBSTree(plan?.projectId ?? '');
   const { data: costCodes } = useCostCodes(plan?.projectId ?? '');
+  const { data: wbsAllocations } = useWBSAllocations(plan?.projectId ?? '');
   const isEditing = !!existingPackage;
+  const previousWbsIdRef = useRef<string | undefined>(undefined);
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    control,
+    getValues,
+    setValue,
+    formState: { errors, dirtyFields },
   } = useForm<PackageFormValues>({
     resolver: zodResolver(packageSchema),
     defaultValues: existingPackage
       ? {
-          packageCode: existingPackage.packageCode,
           packageName: existingPackage.packageName,
           wbsId: existingPackage.wbsId ?? '',
           costCodeId: existingPackage.costCodeId ?? '',
@@ -64,7 +143,6 @@ export function PackageForm({
           plannedDeliveryDate: existingPackage.plannedDeliveryDate,
         }
       : {
-          packageCode: '',
           packageName: '',
           wbsId: '',
           costCodeId: '',
@@ -78,9 +156,97 @@ export function PackageForm({
         },
   });
 
+  const selectedWbsId = useWatch({ control, name: 'wbsId' });
+  const flatWBSNodes = useMemo(() => flattenWBSNodes(wbsTree ?? []), [wbsTree]);
+  const selectedWBS = flatWBSNodes.find((wbs) => wbs.id === selectedWbsId);
+  const selectedWbsAllocation = (wbsAllocations ?? []).find(
+    (allocation) => allocation.wbsId === selectedWbsId,
+  );
+  const selectedWbsBudget = selectedWbsAllocation?.allocatedBudget ?? 0;
+
+  useEffect(() => {
+    if (isBaseLocked) return;
+
+    if (!dirtyFields.rfqLevel && selectedWBS) {
+      setValue('rfqLevel', clampRFQLevel(selectedWBS.level), { shouldValidate: true });
+    }
+  }, [
+    dirtyFields.rfqLevel,
+    isBaseLocked,
+    selectedWBS,
+    setValue,
+  ]);
+
+  useEffect(() => {
+    if (isBaseLocked) return;
+
+    const previousWbsId = previousWbsIdRef.current;
+    const hasTrackedWbs = previousWbsId !== undefined;
+    const hasWbsChanged = hasTrackedWbs && previousWbsId !== selectedWbsId;
+    previousWbsIdRef.current = selectedWbsId;
+
+    if (!selectedWbsId) {
+      if (!isEditing || hasWbsChanged) {
+        setValue('estimatedBudget', 0, { shouldValidate: true });
+      }
+      return;
+    }
+
+    const currentEstimatedBudget = getValues('estimatedBudget') ?? 0;
+    const shouldSyncBudget = !isEditing || hasWbsChanged || currentEstimatedBudget <= 0;
+    if (shouldSyncBudget) {
+      setValue('estimatedBudget', selectedWbsBudget, { shouldValidate: true });
+    }
+
+    const shouldSyncCommercialDefaults = !isEditing || hasWbsChanged;
+    if (selectedWbsBudget > 0 && shouldSyncCommercialDefaults) {
+      const riskLevel = inferRiskLevel(selectedWbsBudget);
+      if (!dirtyFields.riskLevel) {
+        setValue('riskLevel', riskLevel, { shouldValidate: true });
+      }
+      if (!dirtyFields.procurementRoute) {
+        setValue('procurementRoute', inferProcurementRoute(selectedWbsBudget, riskLevel), {
+          shouldValidate: true,
+        });
+      }
+    }
+  }, [
+    dirtyFields.procurementRoute,
+    dirtyFields.riskLevel,
+    getValues,
+    isBaseLocked,
+    isEditing,
+    selectedWbsBudget,
+    selectedWbsId,
+    setValue,
+  ]);
+
+  useEffect(() => {
+    if (isEditing || isBaseLocked || !project) return;
+
+    const defaultDates = getDefaultPlanDates(project.startDate, project.endDate);
+    if (!dirtyFields.plannedRfqDate && !getValues('plannedRfqDate') && defaultDates.plannedRfqDate) {
+      setValue('plannedRfqDate', defaultDates.plannedRfqDate, { shouldValidate: true });
+    }
+    if (!dirtyFields.plannedPoDate && !getValues('plannedPoDate') && defaultDates.plannedPoDate) {
+      setValue('plannedPoDate', defaultDates.plannedPoDate, { shouldValidate: true });
+    }
+    if (!dirtyFields.plannedDeliveryDate && !getValues('plannedDeliveryDate') && defaultDates.plannedDeliveryDate) {
+      setValue('plannedDeliveryDate', defaultDates.plannedDeliveryDate, { shouldValidate: true });
+    }
+  }, [
+    dirtyFields.plannedDeliveryDate,
+    dirtyFields.plannedPoDate,
+    dirtyFields.plannedRfqDate,
+    getValues,
+    isBaseLocked,
+    isEditing,
+    project,
+    setValue,
+  ]);
+
   const onSubmit = (data: PackageFormValues) => {
     const payload = {
-      packageCode: data.packageCode,
       packageName: data.packageName,
       wbsId: data.wbsId,
       costCodeId: data.costCodeId,
@@ -102,7 +268,7 @@ export function PackageForm({
 
   const mutationError = isEditing ? updatePackage.error : addPackage.error;
   const isPending = isEditing ? updatePackage.isPending : addPackage.isPending;
-  const wbsOptions = (wbsTree ?? []).map((w) => ({
+  const wbsOptions = flatWBSNodes.map((w) => ({
     value: w.id,
     label: `${w.code} - ${w.name}`,
   }));
@@ -110,6 +276,9 @@ export function PackageForm({
     value: c.id,
     label: `${c.code} - ${c.name}`,
   }));
+  const estimatedBudgetHelperText = selectedWbsId
+    ? `Allocated WBS budget: ${formatCurrency(selectedWbsBudget)}`
+    : undefined;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -129,14 +298,15 @@ export function PackageForm({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4">
-        <Input
-          label="Package Code"
-          placeholder="e.g. PKG-001"
-          error={errors.packageCode?.message}
-          disabled={isBaseLocked}
-          {...register('packageCode')}
-        />
+      <div className={`grid gap-4 ${isEditing ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {isEditing && (
+          <Input
+            label="Package Code"
+            value={existingPackage.packageCode}
+            disabled
+            readOnly
+          />
+        )}
         <Input
           label="Package Name"
           placeholder="e.g. Structural Steel Supply"
@@ -151,14 +321,14 @@ export function PackageForm({
           label="WBS"
           options={[{ value: '', label: 'Select WBS...' }, ...wbsOptions]}
           error={errors.wbsId?.message}
-          disabled={isBaseLocked || isEditing}
+          disabled={isBaseLocked}
           {...register('wbsId')}
         />
         <Select
           label="Cost Code"
           options={[{ value: '', label: 'Select cost code...' }, ...costCodeOptions]}
           error={errors.costCodeId?.message}
-          disabled={isBaseLocked || isEditing}
+          disabled={isBaseLocked}
           {...register('costCodeId')}
         />
       </div>
@@ -169,6 +339,8 @@ export function PackageForm({
         step="0.01"
         placeholder="0.00"
         error={errors.estimatedBudget?.message}
+        helperText={estimatedBudgetHelperText}
+        readOnly
         disabled={isBaseLocked}
         {...register('estimatedBudget', { valueAsNumber: true })}
       />

@@ -95,6 +95,10 @@ func (h *Handler) SubmitForApproval(w http.ResponseWriter, r *http.Request) {
 	if !h.validator.ValidateAndRespond(w, &input) {
 		return
 	}
+	if input.ObjectType == "project" {
+		response.BadRequest(w, "Submit project approvals through /projects/{id}/submit")
+		return
+	}
 
 	result, err := h.service.SubmitForApproval(r.Context(), userID, input)
 	if err != nil {
@@ -298,7 +302,7 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrNoMatchingMatrix):
 		response.BadRequest(w, "No matching approval matrix found for the given parameters")
 	case errors.Is(err, ErrInvalidObjectType):
-		response.BadRequest(w, "Invalid object type. Must be one of: purchase_request, rfq, award, purchase_order, contract, variation_order, invoice")
+		response.BadRequest(w, "Invalid object type. Must be one of: project, purchase_request, rfq, award, purchase_order, contract, variation_order, invoice, budget_revision")
 	case errors.Is(err, ErrRequestNotPending):
 		response.BadRequest(w, "Request is not in a pending state")
 	case errors.Is(err, ErrInvalidStepCount):

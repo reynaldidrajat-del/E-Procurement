@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	db "github.com/nicofx/e-procurement/backend/sqlc/generated"
@@ -125,6 +126,23 @@ func (m *mockRepository) GetApprovalRequestByID(ctx context.Context, id uuid.UUI
 		return db.ApprovalRequest{}, ErrRequestNotFound
 	}
 	return req, nil
+}
+
+func (m *mockRepository) GetApprovalRequestByObject(ctx context.Context, objectType string, objectID uuid.UUID) (db.ApprovalRequest, error) {
+	var latest db.ApprovalRequest
+	var found bool
+	for _, request := range m.requests {
+		if request.ObjectType == objectType && request.ObjectID == objectID {
+			if !found || request.CreatedAt.After(latest.CreatedAt) {
+				latest = request
+				found = true
+			}
+		}
+	}
+	if !found {
+		return db.ApprovalRequest{}, pgx.ErrNoRows
+	}
+	return latest, nil
 }
 
 func (m *mockRepository) UpdateApprovalRequestStatus(ctx context.Context, arg db.UpdateApprovalRequestStatusParams) error {
